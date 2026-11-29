@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	getActiveTvScope,
 	getDirectionalScore,
@@ -58,6 +58,8 @@ function row(parent: Element = document.body) {
 	parent.appendChild(element);
 	return element;
 }
+
+const nextFrame = () => new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
 
 function press(key: string) {
 	const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
@@ -457,8 +459,6 @@ describe("moveTvFocus", () => {
 });
 
 describe("a layer whose preferred control comes later", () => {
-	const nextFrame = () => new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
-
 	function openLoadingPlayer() {
 		button("Hero", rect(100, 600, 200, 60));
 		(document.body.lastElementChild as HTMLElement).focus();
@@ -507,6 +507,68 @@ describe("a layer whose preferred control comes later", () => {
 		addPlay(dialog);
 		await nextFrame();
 		expect(document.activeElement).toBe(other);
+	});
+});
+
+describe("closing a layer", () => {
+	afterEach(() => {
+		Object.defineProperty(window, "scrollY", { value: 0, configurable: true });
+	});
+
+	/** /library/movies scrolled down to "Top rated", the hero far above. */
+	function scrolledPage() {
+		Object.defineProperty(window, "scrollY", { value: 1200, configurable: true });
+		const scrollTo = vi.fn();
+		window.scrollTo = scrollTo as unknown as typeof window.scrollTo;
+		const heroPlay = button("Play now", rect(48, -870, 122, 40), row(section()));
+		heroPlay.dataset.tvEntry = "";
+		const rated = row(section());
+		const cards = [0, 1, 2].map((i) =>
+			button(`rated ${i}`, rect(48 + i * 141, 300, 130, 195), rated),
+		);
+		return { scrollTo, cards };
+	}
+
+	/** A layer that puts focus into itself as it opens, as the details do. */
+	function openLayer() {
+		const layer = document.createElement("div");
+		layer.setAttribute("aria-modal", "true");
+		place(layer, rect(0, 0, 960, 540));
+		document.body.appendChild(layer);
+		const play = button("Play", rect(48, 300, 120, 40), layer);
+		play.dataset.tvAutofocus = "";
+		play.focus();
+		return layer;
+	}
+
+	it("returns to the card it was opened from, also when it focused itself", async () => {
+		const { scrollTo, cards } = scrolledPage();
+		cards[1].focus();
+		await nextFrame();
+
+		const details = openLayer();
+		await nextFrame();
+		details.remove(); // Back
+		await nextFrame();
+
+		expect(document.activeElement).toBe(cards[1]);
+		expect(scrollTo).not.toHaveBeenCalled();
+	});
+
+	it("returns to the card when one layer replaced another (details → player)", async () => {
+		const { cards } = scrolledPage();
+		cards[2].focus();
+		await nextFrame();
+
+		const details = openLayer();
+		await nextFrame();
+		details.remove();
+		const player = openLayer();
+		await nextFrame();
+		player.remove();
+		await nextFrame();
+
+		expect(document.activeElement).toBe(cards[2]);
 	});
 });
 

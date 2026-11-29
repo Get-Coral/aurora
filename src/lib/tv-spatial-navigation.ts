@@ -8,7 +8,8 @@
  * - Only the top-most open layer is navigable: a dialog (`aria-modal="true"`)
  *   or `[data-tv-scope]`. Focus can't wander to the page behind it.
  * - When a layer opens, focus moves into it (`data-tv-autofocus` wins); when
- *   it closes, focus returns to where it was before.
+ *   it closes, focus returns to where it was before, also when the layer
+ *   moved focus into itself before this module saw it open.
  * - A layer with `data-tv-arrows="manual"` (the player) handles the arrow
  *   keys itself; it can call `moveTvFocus` for its own controls.
  * - Left/Right stay on their line: they don't leave a `data-tv-row` or reach
@@ -483,6 +484,25 @@ export function installTvSpatialNavigation() {
 	let standIn: { scope: HTMLElement; element: HTMLElement } | null = null;
 	/** Frames left to keep looking for a control after focus was lost in a layer. */
 	let recoveryFrames = 0;
+	/** The last few focused elements, most recent last. */
+	const recentFocus: HTMLElement[] = [];
+
+	function rememberFocus(element: EventTarget | null) {
+		if (!(element instanceof HTMLElement)) return;
+		const index = recentFocus.indexOf(element);
+		if (index >= 0) recentFocus.splice(index, 1);
+		recentFocus.push(element);
+		if (recentFocus.length > 8) recentFocus.shift();
+	}
+
+	/** The control focused last outside `scope`: where it was opened from. */
+	function lastFocusedOutside(scope: HTMLElement) {
+		for (let index = recentFocus.length - 1; index >= 0; index--) {
+			const element = recentFocus[index];
+			if (element.isConnected && !scope.contains(element)) return element;
+		}
+		return undefined;
+	}
 
 	function focusNewScope(scope: HTMLElement) {
 		focusTvScope(scope);
@@ -542,15 +562,19 @@ export function installTvSpatialNavigation() {
 		const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 		const previousClosed = previousScope != null && !previousScope.isConnected;
 
-		if (nextScope && !nextScope.contains(active)) {
-			if (previousClosed) {
-				// One layer replaced another (details → player): go back to
-				// where the first one was opened from.
-				const origin = returnFocus.get(previousScope);
-				if (origin) returnFocus.set(nextScope, origin);
-			} else if (active && active !== document.body) {
-				returnFocus.set(nextScope, active);
+		if (nextScope) {
+			// Where to come back to when it closes. One layer that replaced
+			// another (details → player) goes back to where the first one was
+			// opened from. Otherwise it's the control focused last outside it,
+			// also when the layer already put focus into itself before this
+			// frame (the details focus Play straight away when they're cached).
+			if (!returnFocus.has(nextScope)) {
+				const from = previousClosed
+					? returnFocus.get(previousScope)
+					: lastFocusedOutside(nextScope);
+				if (from && !nextScope.contains(from)) returnFocus.set(nextScope, from);
 			}
+			if (nextScope.contains(active)) return;
 			// A newly opened layer gets focus; one that was underneath gets
 			// its origin back if that lives inside it.
 			const origin = previousClosed ? returnFocus.get(previousScope) : undefined;
@@ -579,6 +603,7 @@ export function installTvSpatialNavigation() {
 	});
 
 	const handleFocusIn = (event: FocusEvent) => {
+		rememberFocus(event.target);
 		rememberRowFocus(event.target as Element | null);
 		const field = event.target;
 		if (!isTvModeActive() || !isTextField(field)) return;
