@@ -179,8 +179,11 @@ function getInitialTarget(scope: HTMLElement | null) {
 	// Then the page's main control (the hero's Play), then the menu's current
 	// page, and only then whatever sits top left.
 	const candidates = getTvFocusCandidates(root);
+	// The menu's current page, not the logo, which links home and counts as
+	// current there too.
 	const main =
 		candidates.find((element) => element.matches("[data-tv-entry]")) ??
+		candidates.find((element) => element.matches('.header-nav [aria-current="page"]')) ??
 		candidates.find((element) => element.matches('[aria-current="page"]'));
 	if (main) return main;
 
@@ -221,6 +224,12 @@ function getPageTarget(): { element: HTMLElement; final: boolean } | null {
 const PAGE_TOP = 48;
 /** How long after a page arrives its main control may still take focus. */
 const PAGE_SETTLE_MS = 5000;
+/**
+ * How long a stand-in may wait for the main control. A cold start on a TV
+ * can take ten seconds before the hero's Play shows; the stand-in only gives
+ * way as long as the viewer hasn't moved focus.
+ */
+const STAND_IN_WAIT_MS = 30_000;
 const PAGE_EVENT = "aurora:tv-page";
 
 /**
@@ -593,16 +602,18 @@ export function installTvSpatialNavigation() {
 	 * (focused while the main control was still loading) gives way to the
 	 * main control once that appears, unless the viewer moved on.
 	 */
-	let page: { until: number; standIn: HTMLElement | null } | null = null;
+	let page: { until: number; standInUntil: number; standIn: HTMLElement | null } | null = null;
 
 	function expectPage() {
-		page = { until: performance.now() + PAGE_SETTLE_MS, standIn: null };
+		const now = performance.now();
+		page = { until: now + PAGE_SETTLE_MS, standInUntil: now + STAND_IN_WAIT_MS, standIn: null };
 		if (!frame) frame = requestAnimationFrame(syncScope);
 	}
 
 	function settlePage() {
 		if (!page) return;
-		if (performance.now() > page.until) {
+		const now = performance.now();
+		if (now > (page.standIn ? page.standInUntil : page.until)) {
 			page = null;
 			return;
 		}

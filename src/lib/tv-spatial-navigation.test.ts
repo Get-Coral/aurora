@@ -597,6 +597,37 @@ describe("a page that just arrived", () => {
 		expect(document.activeElement).toBe(play);
 	});
 
+	it("stands in with the menu's current page, not the logo that links home", async () => {
+		const element = header({ tucked: false });
+		const logo = button("Aurora", rect(65, 31, 96, 35), element);
+		logo.setAttribute("aria-current", "page");
+		const nav = document.createElement("nav");
+		nav.className = "header-nav";
+		element.appendChild(nav);
+		const home = button("Home", rect(283, 31, 66, 35), nav);
+		home.setAttribute("aria-current", "page");
+		await nextFrame();
+		expect(document.activeElement).toBe(home);
+	});
+
+	it("still moves to the main control when it takes a TV ten seconds to load", async () => {
+		const now = vi.spyOn(performance, "now");
+		try {
+			now.mockReturnValue(1_000);
+			const home = menu();
+			await nextFrame();
+			expect(document.activeElement).toBe(home);
+
+			now.mockReturnValue(13_000);
+			const play = button("Play now", rect(48, 330, 122, 40), section());
+			play.dataset.tvEntry = "";
+			await nextFrame();
+			expect(document.activeElement).toBe(play);
+		} finally {
+			now.mockRestore();
+		}
+	});
+
 	it("leaves focus where the viewer has moved it meanwhile", async () => {
 		const home = menu();
 		const movies = button("Movies", rect(357, 20, 75, 36), home.parentElement as HTMLElement);
