@@ -3,6 +3,17 @@
  * the browser itself, hls.js (HLS without native support) or mpegts.js (raw
  * MPEG-TS live channels). Used by the shared player for IPTV sources.
  */
+import type {
+	FragmentLoaderConstructor,
+	FragmentLoaderContext,
+	HlsConfig,
+	Loader,
+	LoaderCallbacks,
+	LoaderConfiguration,
+	LoaderContext,
+} from "hls.js";
+import { silentDolbyAudio, tsAudioCodecs } from "./ts-audio";
+
 export type StreamFormat = "hls" | "ts" | "file";
 export type PlaybackEngine = "native" | "hls.js" | "mpegts" | "unsupported";
 
@@ -71,6 +82,54 @@ export interface AttachCallbacks {
 	/** Unrecoverable failure; `status` is the HTTP status when known. */
 	onFatal(status?: number): void;
 	onTracks?(tracks: { audio: StreamTrack[]; subtitles: StreamTrack[] }): void;
+	/**
+	 * The stream's only audio is Dolby (AC-3, E-AC-3) and this browser can't
+	 * decode it: the picture plays without sound. Without this callback the
+	 * engines carry on as before.
+	 */
+	onSilentAudio?(codec: "ac-3" | "ec-3"): void;
+}
+
+function silentAudioIn(data: ArrayBuffer) {
+	return silentDolbyAudio(tsAudioCodecs(new Uint8Array(data)), (type) =>
+		MediaSource.isTypeSupported(type),
+	);
+}
+
+/**
+ * hls.js's fragment loader, reading the first segment's audio on the way.
+ * hls.js drops audio the browser can't take without saying so, and hands the
+ * segment to its worker right after loading it, so this is where to look.
+ */
+function peekingFragmentLoader(
+	Base: new (config: HlsConfig) => Loader<LoaderContext>,
+	onSilentAudio: (codec: "ac-3" | "ec-3") => void,
+): FragmentLoaderConstructor {
+	let peeked = false;
+	const Fragments = Base as new (config: HlsConfig) => Loader<FragmentLoaderContext>;
+	return class extends Fragments {
+		load(
+			context: FragmentLoaderContext,
+			config: LoaderConfiguration,
+			callbacks: LoaderCallbacks<FragmentLoaderContext>,
+		) {
+			if (peeked || context.frag.type !== "main") {
+				super.load(context, config, callbacks);
+				return;
+			}
+			super.load(context, config, {
+				...callbacks,
+				onSuccess: (response, stats, loaded, details) => {
+					if (!peeked && response.data instanceof ArrayBuffer) {
+						peeked = true;
+						const codec = silentAudioIn(response.data);
+						if (codec) queueMicrotask(() => onSilentAudio(codec));
+					}
+					callbacks.onSuccess(response, stats, loaded, details);
+				},
+			});
+		}
+	};
 }
 
 const noop: AttachedStream = {
@@ -129,6 +188,9 @@ export async function attachStream(
 			// Provider manifests and segments are often slow to start.
 			manifestLoadingTimeOut: 20_000,
 			fragLoadingTimeOut: 30_000,
+			...(callbacks.onSilentAudio
+				? { fLoader: peekingFragmentLoader(Hls.DefaultConfig.loader, callbacks.onSilentAudio) }
+				: {}),
 		});
 		const report = () =>
 			callbacks.onTracks?.({
@@ -179,8 +241,17 @@ export async function attachStream(
 		{ type: "mpegts", isLive: options.live, url: options.src },
 		options.live ? LIVE_MPEGTS_CONFIG : {},
 	);
-	player.on(mpegts.Events.ERROR, (_type: unknown, _detail: unknown, info?: { code?: number }) =>
-		callbacks.onFatal(info?.code),
+	player.on(
+		mpegts.Events.ERROR,
+		(_type: unknown, _detail: unknown, info?: { code?: number; msg?: string }) => {
+			// The browser refused the audio's source buffer: "…('audio/mp4;codecs=ac-3') is unsupported".
+			const dolby = /codecs=["']?(ac-3|ec-3)\b/i.exec(info?.msg ?? "")?.[1]?.toLowerCase();
+			if (callbacks.onSilentAudio && (dolby === "ac-3" || dolby === "ec-3")) {
+				callbacks.onSilentAudio(dolby);
+				return;
+			}
+			callbacks.onFatal(info?.code);
+		},
 	);
 	player.attachMediaElement(video);
 	player.load();

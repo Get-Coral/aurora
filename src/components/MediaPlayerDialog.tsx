@@ -634,6 +634,22 @@ export function MediaPlayerDialog({
 
 	const onCloseRef = useRef(onClose);
 	onCloseRef.current = onClose;
+	const itemRef = useRef(item);
+	itemRef.current = item;
+
+	/** The native player's words, in the web app's language. */
+	function tvPlayerLabels(nowPlaying: string) {
+		return {
+			nowPlaying,
+			close: t("player.close"),
+			skipBack: t("player.skipBack"),
+			skipForward: t("player.skipForward"),
+			audioTrack: t("player.audioTrack"),
+			subtitles: t("player.subtitles"),
+			subtitlesOff: t("player.subtitlesOff"),
+			trackNumber: t("player.trackNumber", { number: "{number}" }),
+		};
+	}
 
 	/**
 	 * Plays an IPTV film or episode in the Android app's native player and,
@@ -655,16 +671,7 @@ export function MediaPlayerDialog({
 						? `${target.seriesTitle}${target.episodeNumber ? ` · E${target.episodeNumber}` : ""}`
 						: undefined,
 				locale,
-				labels: {
-					nowPlaying: t("player.nowPlaying"),
-					close: t("player.close"),
-					skipBack: t("player.skipBack"),
-					skipForward: t("player.skipForward"),
-					audioTrack: t("player.audioTrack"),
-					subtitles: t("player.subtitles"),
-					subtitlesOff: t("player.subtitlesOff"),
-					trackNumber: t("player.trackNumber", { number: "{number}" }),
-				},
+				labels: tvPlayerLabels(t("player.nowPlaying")),
 				url: session.streamUrl,
 				positionSeconds: resumeSeconds,
 				durationSeconds: session.durationSeconds,
@@ -695,6 +702,38 @@ export function MediaPlayerDialog({
 		}
 		if (activeItemIdRef.current === target.id) onCloseRef.current();
 		return true;
+	}
+
+	/**
+	 * Plays a live channel in the Android app's native player: the channel's
+	 * only audio is Dolby, which the WebView plays as silence. Closes the web
+	 * player once the viewer is back, as films do.
+	 */
+	async function playLiveInTvPlayer(target: MediaItem, session: IptvPlayback, url: string) {
+		let result: Awaited<ReturnType<typeof playInTvPlayer>>;
+		try {
+			result = await playInTvPlayer({
+				itemId: target.id,
+				title: target.title,
+				subtitle: target.airing?.title,
+				locale,
+				labels: tvPlayerLabels(t("player.live")),
+				url,
+				positionSeconds: 0,
+				format: session.format,
+				fallbackUrl: session.fallbackUrl,
+				live: true,
+			});
+		} catch {
+			result = { positionSeconds: null, durationSeconds: null, ended: false, error: "unavailable" };
+		}
+		if (activeItemIdRef.current !== target.id) return;
+		if (result.error && !(result.positionSeconds && result.positionSeconds > 0)) {
+			setIsBuffering(false);
+			setPlaybackError("iptv.playError");
+			return;
+		}
+		onCloseRef.current();
 	}
 
 	// Reset + prewarm playback session when the selected item changes.
@@ -912,6 +951,14 @@ export function MediaPlayerDialog({
 		if (!open || !video || !session || !streamUrl) return;
 		let disposed = false;
 		let failed = false;
+		// Stop loading for good, so the provider's connection is free again.
+		const release = () => {
+			attachedStreamRef.current?.destroy();
+			attachedStreamRef.current = null;
+			video.pause();
+			video.removeAttribute("src");
+			video.load();
+		};
 		const fail = (status?: number) => {
 			if (disposed || failed) return;
 			failed = true;
@@ -935,6 +982,8 @@ export function MediaPlayerDialog({
 				);
 				return;
 			}
+			// The picture may still be coming in behind the message.
+			release();
 			setIsBuffering(false);
 			setPlaybackError(
 				status === 429
@@ -950,16 +999,26 @@ export function MediaPlayerDialog({
 		};
 		const onError = () => fail();
 		video.addEventListener("error", onError);
+		// Android app: a channel whose only audio is Dolby moves to the native
+		// player, which decodes it; elsewhere it keeps playing as it is.
+		const onSilentAudio = async () => {
+			const target = itemRef.current;
+			if (disposed || failed || !session.live || !target) return;
+			if (!(await isTvPlayerAvailable()) || disposed || failed) return;
+			failed = true;
+			release();
+			void playLiveInTvPlayer(target, session, streamUrl);
+		};
 		const startup = setTimeout(() => {
 			if (!remoteActiveRef.current && video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) fail();
 		}, 25_000);
 		void attachStream(
 			video,
 			{ src: streamUrl, format: session.format, live: session.live },
-			{ onFatal: fail, onTracks: setEngineTracks },
+			{ onFatal: fail, onTracks: setEngineTracks, onSilentAudio: () => void onSilentAudio() },
 		)
 			.then((attached) => {
-				if (disposed) attached.destroy();
+				if (disposed || failed) attached.destroy();
 				else attachedStreamRef.current = attached;
 			})
 			.catch(() => fail());
