@@ -36,6 +36,29 @@ function button(label: string, box: DOMRect, parent: Element = document.body) {
 	return element;
 }
 
+/** The app header, as Header.tsx marks it. */
+function header({ tucked }: { tucked: boolean }) {
+	const element = document.createElement("header");
+	element.dataset.tvHeader = "";
+	element.dataset.tvRow = "";
+	if (tucked) element.dataset.tvLastResort = "true";
+	document.body.appendChild(element);
+	return element;
+}
+
+function section(parent: Element = document.body) {
+	const element = document.createElement("section");
+	parent.appendChild(element);
+	return element;
+}
+
+function row(parent: Element = document.body) {
+	const element = document.createElement("div");
+	element.dataset.tvRow = "";
+	parent.appendChild(element);
+	return element;
+}
+
 function press(key: string) {
 	const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
 	(document.activeElement ?? document.body).dispatchEvent(event);
@@ -79,29 +102,20 @@ describe("getDirectionalScore", () => {
 });
 
 describe("Left/Right at the end of a row", () => {
-	function header({ tucked }: { tucked: boolean }) {
-		const element = document.createElement("header");
-		element.dataset.tvHeader = "";
-		element.dataset.tvRow = "";
-		if (tucked) element.dataset.tvLastResort = "true";
-		document.body.appendChild(element);
-		return element;
-	}
-
 	it("does nothing on the last card of a row instead of jumping to the header", () => {
 		// Home, scrolled down: the tucked header sits above, off screen.
 		const menu = header({ tucked: true });
 		button("Series", rect(420, -60, 90, 40), menu);
 		button("Profile", rect(880, -60, 40, 40), menu);
-		const row = document.createElement("div");
-		row.dataset.tvRow = "";
-		document.body.appendChild(row);
-		const cards = [0, 1, 2].map((i) => button(`card ${i}`, rect(40 + i * 140, 200, 120, 180), row));
+		const shelf = row();
+		const cards = [0, 1, 2].map((i) =>
+			button(`card ${i}`, rect(40 + i * 140, 200, 120, 180), shelf),
+		);
 		const more = document.createElement("a");
 		more.href = "/library/movies";
 		more.className = "shelf-more-card";
 		place(more, rect(460, 200, 120, 180));
-		row.appendChild(more);
+		shelf.appendChild(more);
 		// The next row: lower, and further to the right.
 		button("next row", rect(600, 420, 120, 180));
 		more.focus();
@@ -142,6 +156,115 @@ describe("Left/Right at the end of a row", () => {
 
 		press("ArrowRight");
 		expect(document.activeElement).toBe(movies);
+	});
+});
+
+describe("Up/Down between rows", () => {
+	/**
+	 * /library/movies on a 960×540 TV: the header, the hero's Play and More
+	 * info, the toolbar's "All titles", a row of continue watching and one of
+	 * new titles with its "See all".
+	 */
+	function moviesPage({ scrolledBy = 0 } = {}) {
+		const y = (top: number) => top - scrolledBy;
+		const menu = header({ tucked: false });
+		const home = button("Home", rect(260, 20, 80, 36), menu);
+		const movies = button("Movies", rect(357, 20, 75, 36), menu);
+		movies.setAttribute("aria-current", "page");
+		const hero = section();
+		hero.id = "spotlight";
+		const heroActions = row(hero);
+		const play = button("Play now", rect(48, y(330), 122, 40), heroActions);
+		play.dataset.tvEntry = "";
+		const info = button("More info", rect(180, y(330), 120, 40), heroActions);
+		const allTitles = button("All titles", rect(800, y(420), 112, 36));
+		const continueRow = row(section());
+		const continuing = [0, 1].map((i) =>
+			button(`continue ${i}`, rect(48 + i * 262, y(500), 250, 140), continueRow),
+		);
+		const added = section();
+		const seeAll = button("See all", rect(820, y(680), 92, 30), added);
+		const addedRow = row(added);
+		const newest = [0, 1, 2, 3].map((i) =>
+			button(`new ${i}`, rect(48 + i * 141, y(720), 130, 195), addedRow),
+		);
+		return { home, movies, play, info, allTitles, continuing, seeAll, newest };
+	}
+
+	it("goes from the menu to the page's main control, not to a card far below", () => {
+		const page = moviesPage();
+		page.movies.focus();
+
+		press("ArrowDown");
+		expect(document.activeElement).toBe(page.play);
+
+		// Even when More info was the hero's last stop.
+		page.info.focus();
+		page.home.focus();
+		press("ArrowDown");
+		expect(document.activeElement).toBe(page.play);
+	});
+
+	it("goes from the menu to the first control below it when the main one is off screen", () => {
+		const page = moviesPage({ scrolledBy: 450 });
+		page.movies.focus();
+
+		press("ArrowDown");
+		expect(document.activeElement).toBe(page.continuing[0]);
+	});
+
+	it("still moves within the header, into its open menus", () => {
+		const page = moviesPage();
+		const menu = page.movies.closest("header") as HTMLElement;
+		const profile = button("Profile", rect(880, 20, 40, 40), menu);
+		const settings = button("Settings", rect(800, 70, 120, 32), menu);
+		profile.focus();
+
+		press("ArrowDown");
+		expect(document.activeElement).toBe(settings);
+	});
+
+	it("never skips a row with controls between", () => {
+		const page = moviesPage();
+		page.play.focus();
+
+		press("ArrowDown"); // the toolbar, though the continue row lines up
+		expect(document.activeElement).toBe(page.allTitles);
+		press("ArrowDown");
+		expect(page.continuing).toContain(document.activeElement);
+		press("ArrowDown"); // the next row's cards, past its own "See all"
+		expect(page.newest).toContain(document.activeElement);
+
+		press("ArrowUp");
+		expect(page.continuing).toContain(document.activeElement);
+		press("ArrowUp");
+		expect(document.activeElement).toBe(page.allTitles);
+	});
+
+	it("goes up from a row's cards to the row above, not to the row's own See all", () => {
+		const page = moviesPage();
+		page.newest[0].focus();
+
+		press("ArrowUp");
+		expect(document.activeElement).toBe(page.continuing[0]);
+	});
+
+	it("goes down from a wide search field to the first filter, not the one in the middle", () => {
+		const field = document.createElement("input");
+		field.type = "search";
+		place(field, rect(48, 120, 864, 48));
+		document.body.appendChild(field);
+		const filters = ["All", "Movies", "Series", "Channels", "People"].map((label, i) =>
+			button(label, rect(48 + i * 110, 190, 100, 32)),
+		);
+		const results = section();
+		[0, 1, 2, 3, 4, 5].map((i) =>
+			button(`result ${i}`, rect(48 + i * 141, 260, 130, 195), results),
+		);
+		field.focus();
+
+		press("ArrowDown");
+		expect(document.activeElement).toBe(filters[0]);
 	});
 });
 

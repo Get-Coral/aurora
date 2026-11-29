@@ -14,6 +14,10 @@
  * - Left/Right stay on their line: they don't leave a `data-tv-row` or reach
  *   something well above or below, and never go up into the header
  *   (`data-tv-header`). At the end of a row the key does nothing.
+ * - Up/Down go to the next row: never past a section (`section`, `header`,
+ *   `data-tv-section`) with controls between. Down from the header goes to
+ *   the page's main control (`data-tv-entry`) when it's on screen, else the
+ *   first control below the header.
  */
 
 export type TvDirection = "left" | "right" | "up" | "down";
@@ -78,7 +82,10 @@ export function getTvFocusCandidates(scope: ParentNode = document): HTMLElement[
  * Candidates that line up with the current element (overlap on the other
  * axis) always beat ones that don't, so Right moves along a row of cards
  * instead of jumping to a nearer card in the row below. Among those, the edge
- * gap counts most and the off-axis distance breaks ties.
+ * gap counts most and the off-axis distance breaks ties: from the start edge
+ * for a candidate that fits within the current element's span (Down from a
+ * wide search field lands on the first filter, not the middle one), else
+ * from centre to centre.
  *
  * Left/Right don't reach something that is off the line by more than half
  * the current element's height: at the end of a row the key does nothing.
@@ -116,7 +123,16 @@ export function getDirectionalScore(
 			Math.max(currentRect.left, candidateRect.left);
 	if (horizontal && overlap <= 0 && -overlap > currentRect.height / 2) return null;
 
-	const offAxis = horizontal ? Math.abs(deltaY) : Math.abs(deltaX);
+	const within = horizontal
+		? candidateRect.top >= currentRect.top && candidateRect.bottom <= currentRect.bottom
+		: candidateRect.left >= currentRect.left && candidateRect.right <= currentRect.right;
+	const offAxis = within
+		? horizontal
+			? candidateRect.top - currentRect.top
+			: candidateRect.left - currentRect.left
+		: horizontal
+			? Math.abs(deltaY)
+			: Math.abs(deltaX);
 
 	return (overlap > 0 ? 0 : 1_000_000) + Math.max(0, gap) * 10 + offAxis;
 }
@@ -187,33 +203,123 @@ export function moveTvFocus(
 	const currentRect = active.getBoundingClientRect();
 	const horizontal = direction === "left" || direction === "right";
 	const row = active.closest(ROW_SELECTOR);
-	let best: HTMLElement | null = null;
-	let bestScore = Number.POSITIVE_INFINITY;
-	for (const candidate of candidates) {
-		if (candidate === active) continue;
-		const rect = candidate.getBoundingClientRect();
+	let scored: Scored[] = [];
+	for (const element of candidates) {
+		if (element === active) continue;
+		const rect = element.getBoundingClientRect();
 		let score = getDirectionalScore(currentRect, rect, direction);
 		if (score == null) continue;
+		const chrome: Element | null = element.closest(CHROME_SELECTOR);
 		if (horizontal) {
 			// Left/Right never go up into the header from the page, and don't
 			// leave a row for something beside it that isn't on its line: at
 			// the end of a row the key does nothing.
-			const chrome: Element | null = candidate.closest(CHROME_SELECTOR);
 			if (chrome && !chrome.contains(active)) continue;
-			if (row && !row.contains(candidate) && !overlapsVertically(currentRect, rect)) continue;
+			if (row && !row.contains(element) && !overlapsVertically(currentRect, rect)) continue;
 		}
 		// A last-resort area (the tucked-away header) is only a stop when
 		// nothing else lies in that direction.
-		if (candidate.closest(LAST_RESORT_SELECTOR)) score += LAST_RESORT_PENALTY;
-		if (score < bestScore) {
-			bestScore = score;
-			best = candidate;
+		if (element.closest(LAST_RESORT_SELECTOR)) score += LAST_RESORT_PENALTY;
+		scored.push({ element, rect, score, chrome: chrome != null });
+	}
+	if (!horizontal) scored = withoutSkippedRows(active, currentRect, scored, direction);
+
+	let best: Scored | null = null;
+	for (const entry of scored) if (!best || entry.score < best.score) best = entry;
+	if (!best) return false;
+
+	// Leaving the header downward lands on the page's main control, or the
+	// first control under the header, not on whatever lines up with the menu.
+	const header = direction === "down" ? active.closest(HEADER_SELECTOR) : null;
+	if (header && !header.contains(best.element)) {
+		const pageTarget = getPageEntry(scored, header.getBoundingClientRect().bottom);
+		if (pageTarget) {
+			focusElement(pageTarget);
+			return true;
 		}
 	}
 
-	if (!best) return false;
-	focusElement(rememberedInRow(best, active) ?? best);
+	focusElement(rememberedInRow(best.element, active) ?? best.element);
 	return true;
+}
+
+interface Scored {
+	element: HTMLElement;
+	rect: DOMRect;
+	score: number;
+	/** In the header or a last-resort area: not a row of the page. */
+	chrome: boolean;
+}
+
+/** Sections of a page: Up/Down don't pass one with controls in it. */
+const SECTION_SELECTOR = "section, header, [data-tv-section]";
+
+function sectionOf(element: Element) {
+	return element.closest(SECTION_SELECTOR) ?? element;
+}
+
+/**
+ * Up/Down go to the next row. A candidate that lines up with the current
+ * element still loses to a nearer one if reaching it would pass over another
+ * section's controls entirely (the hero's buttons, a toolbar, a whole row
+ * of cards). Controls of the current section or the target's own (a row's
+ * "See all" above its cards) don't count, nor does the header. The nearest
+ * candidate never passes anything, so one always remains.
+ */
+function withoutSkippedRows(
+	active: HTMLElement,
+	currentRect: DOMRect,
+	scored: Scored[],
+	direction: TvDirection,
+) {
+	const fromSection = sectionOf(active);
+	const sections = new Map(scored.map((entry) => [entry, sectionOf(entry.element)]));
+	const between = (other: Scored, target: Scored) =>
+		direction === "down"
+			? other.rect.top >= currentRect.bottom - 1 && other.rect.bottom <= target.rect.top + 1
+			: other.rect.bottom <= currentRect.top + 1 && other.rect.top >= target.rect.bottom - 1;
+
+	return scored.filter((target) => {
+		const targetSection = sections.get(target);
+		return !scored.some((other) => {
+			if (other === target || other.chrome) return false;
+			const section = sections.get(other);
+			if (section === targetSection || section === fromSection) return false;
+			return between(other, target);
+		});
+	});
+}
+
+/**
+ * Where Down from the header goes: the page's main control when it's on
+ * screen, else the first control below the header (top-most, then
+ * left-most).
+ */
+function getPageEntry(scored: Scored[], headerBottom: number) {
+	const onScreen = scored.filter(
+		({ rect, chrome }) =>
+			!chrome &&
+			rect.bottom > headerBottom &&
+			rect.top < window.innerHeight &&
+			rect.right > 0 &&
+			rect.left < window.innerWidth,
+	);
+	const entry = onScreen.find(({ element }) => element.matches("[data-tv-entry]"));
+	if (entry) return entry.element;
+	return firstInReadingOrder(onScreen.filter(({ rect }) => rect.top >= headerBottom - 1));
+}
+
+/** The top-most element, then the left-most among those on its line. */
+function firstInReadingOrder(entries: { element: HTMLElement; rect: DOMRect }[]) {
+	let top: { element: HTMLElement; rect: DOMRect } | undefined;
+	for (const entry of entries) if (!top || entry.rect.top < top.rect.top) top = entry;
+	if (!top) return undefined;
+	const lineEnd = top.rect.top + top.rect.height / 2;
+	let first = top;
+	for (const entry of entries) {
+		if (entry.rect.top < lineEnd && entry.rect.left < first.rect.left) first = entry;
+	}
+	return first.element;
 }
 
 function overlapsVertically(a: DOMRect, b: DOMRect) {
