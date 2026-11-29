@@ -185,7 +185,15 @@ export function BrowseRows({
 
 	useEffect(() => {
 		if (hero.length < 2) return;
-		const timer = setInterval(() => setHeroIndex((index) => index + 1), tvMode ? 15_000 : 12_000);
+		const timer = setInterval(
+			() => {
+				// Don't swap the title out from under a focused Play button: its
+				// buttons are rendered anew, and the remote would lose focus.
+				if (document.getElementById("spotlight")?.contains(document.activeElement)) return;
+				setHeroIndex((index) => index + 1);
+			},
+			tvMode ? 15_000 : 12_000,
+		);
 		return () => clearInterval(timer);
 	}, [hero.length, tvMode]);
 

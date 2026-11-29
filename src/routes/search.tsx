@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { MediaCard } from "../components/MediaCard";
 import { useSearchResults } from "../components/SearchPanel";
 import { useFavoriteAction } from "../components/useFavoriteAction";
+import { useTvResultsFocus } from "../components/useTvResultsFocus";
 import { useI18n } from "../lib/i18n";
 import type { MediaItem } from "../lib/media";
 import { fetchPersonItemsRuntime } from "../lib/runtime-functions";
@@ -18,6 +19,7 @@ import {
 	type SearchSection,
 } from "../lib/search";
 import { searchSubtitle } from "../lib/search-labels";
+import { getTvFocusCandidates } from "../lib/tv-spatial-navigation";
 
 type Filter = "all" | SearchSection;
 
@@ -64,9 +66,28 @@ function SearchPage() {
 	const { q = "", type = "all", person, name } = Route.useSearch();
 	const [query, setQuery] = useState(q);
 	const inputRef = useRef<HTMLInputElement>(null);
+	const mainRef = useRef<HTMLElement>(null);
+	const fieldRowRef = useRef<HTMLDivElement>(null);
 	const [recent, setRecent] = useState<string[]>([]);
-	const { data, isFetching, debounced } = useSearchResults(person ? "" : query);
+	const { data, isFetching, debounced, settled } = useSearchResults(person ? "" : query);
 	const favorite = useFavoriteAction();
+	// On a TV, a submitted search lands on its results: the top result's Play,
+	// else the first result (not the field, the filters or the header).
+	const submitSearch = useTvResultsFocus({
+		query: debounced,
+		ready: Boolean(!person && data && data.query === debounced && settled && !isFetching),
+		field: inputRef,
+		findTarget: () => {
+			const results = getTvFocusCandidates(mainRef.current ?? undefined).filter(
+				(element) => !fieldRowRef.current?.contains(element),
+			);
+			return (
+				results.find((element) => element.matches("[data-tv-entry]")) ??
+				results.find((element) => element.matches(".media-card, .search-person")) ??
+				results[0]
+			);
+		},
+	});
 
 	useEffect(() => setRecent(readRecentSearches()), []);
 	useEffect(() => setQuery(q), [q]);
@@ -140,8 +161,8 @@ function SearchPage() {
 	const top = results?.top[0];
 
 	return (
-		<main className="library-shell search-page">
-			<div className="page-wrap search-hero">
+		<main className="library-shell search-page" ref={mainRef}>
+			<div className="page-wrap search-hero" ref={fieldRowRef}>
 				<label className="search-page-field">
 					<Search size={22} aria-hidden="true" />
 					<input
@@ -150,6 +171,9 @@ function SearchPage() {
 						onChange={(event) => setQuery(event.target.value)}
 						onKeyDown={(event) => {
 							if (event.key === "Escape") setQuery("");
+							// Enter on the keyboard (not OK on a field reached with the
+							// remote, which opens the keyboard).
+							else if (event.key === "Enter" && !event.currentTarget.readOnly) submitSearch();
 						}}
 						placeholder={t("search.pagePlaceholder")}
 						aria-label={t("search.placeholder")}
@@ -303,6 +327,8 @@ function TopResult({ item }: { item: MediaItem }) {
 							className="primary-action"
 							onClick={() => play(item)}
 							data-tv-focusable="true"
+							// Where the remote lands once a search is submitted.
+							data-tv-entry
 						>
 							<Play size={18} fill="currentColor" />
 							{item.type === "channel" ? t("dialog.watchLive") : t("hero.playNow")}
