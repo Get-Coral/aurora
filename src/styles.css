@@ -7927,3 +7927,9 @@ html.tv-mode .library-grid:not(.iptv-channel-grid) .media-card-channel {
 html.tv-mode .library-shell {
   padding-top: calc(var(--header-h) + var(--safe-top) + 1.5rem);
 }
+
+/* A row that hasn't come near the screen yet stands in with still card
+   shapes: a shimmer on every one of them kept a slow TV repainting. */
+.browse-row-placeholder .media-card-skeleton::after {
+  animation: none;
+}
