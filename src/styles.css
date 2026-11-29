@@ -4904,6 +4904,12 @@ html.tv-mode .player-autoplay-cancel {
   line-height: 1.5;
 }
 
+.setup-source-choices {
+  display: grid;
+  gap: 0.65rem;
+  margin-top: 1.25rem;
+}
+
 .setup-actions {
   display: flex;
   align-items: center;
@@ -6712,21 +6718,6 @@ html.tv-mode .player-autoplay-cancel {
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-}
-
-.setup-iptv-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  align-self: center;
-  margin-top: 1.25rem;
-  color: var(--ink-muted);
-  font-size: 0.9rem;
-  text-decoration: none;
-}
-
-.setup-iptv-link:hover {
-  color: var(--ink);
 }
 
 .dialog-poster-thumb.dialog-poster-logo {
