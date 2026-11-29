@@ -215,7 +215,9 @@ export function IptvGuide({
 		).getBoundingClientRect().top;
 		const bottom = row.getBoundingClientRect().bottom;
 		const headBottom = headRef.current?.getBoundingClientRect().bottom ?? 0;
-		const dy = revealDelta(top, bottom, Math.max(0, headBottom), window.innerHeight, 8);
+		// TVs crop about 5% off the bottom of the picture (overscan).
+		const visibleEnd = window.innerHeight - Math.round(window.innerHeight * 0.05);
+		const dy = revealDelta(top, bottom, Math.max(0, headBottom), visibleEnd, 8);
 		if (dy) window.scrollBy?.(0, dy);
 
 		if (!element.matches("[data-guide-start]")) return;
