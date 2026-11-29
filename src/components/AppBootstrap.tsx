@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import { dispatchAuroraBack, findTopOverlayClose, returnToTopOfHome } from "../lib/back-navigation";
 import { getClientPlaybackContext } from "../lib/platform";
 import { setNativeTvDetected } from "../lib/tv-mode";
-import { installTvSpatialNavigation } from "../lib/tv-spatial-navigation";
+import { announceTvPage, installTvSpatialNavigation } from "../lib/tv-spatial-navigation";
 
 const IS_DEV = import.meta.env.DEV;
 
@@ -19,6 +19,10 @@ export function AppBootstrap() {
 	}, []);
 
 	useEffect(() => installTvSpatialNavigation(), []);
+
+	// Each page that renders (a navigation, Back) gets focus on its main
+	// control in TV mode when nothing has it, so the first key press moves.
+	useEffect(() => router.subscribe("onRendered", () => announceTvPage()), [router]);
 
 	// Inside the Android app, ask the system whether this is a TV: many
 	// Android TV / Google TV WebViews don't say so in their user agent.

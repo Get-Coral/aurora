@@ -10,6 +10,9 @@
  * - When a layer opens, focus moves into it (`data-tv-autofocus` wins); when
  *   it closes, focus returns to where it was before, also when the layer
  *   moved focus into itself before this module saw it open.
+ * - A page that just arrived (`announceTvPage`: a cold start, a navigation,
+ *   Back) gets focus on its main control, unless something (a text field, a
+ *   dialog) already has it, so the first key press already moves.
  * - A layer with `data-tv-arrows="manual"` (the player) handles the arrow
  *   keys itself; it can call `moveTvFocus` for its own controls.
  * - Left/Right stay on their line: they don't leave a `data-tv-row` or reach
@@ -174,6 +177,48 @@ function getInitialTarget(scope: HTMLElement | null) {
 	return candidates
 		.map((element) => ({ element, rect: element.getBoundingClientRect() }))
 		.sort((a, b) => a.rect.top - b.rect.top || a.rect.left - b.rect.left)[0]?.element;
+}
+
+/**
+ * Where focus goes on a page that just arrived. Back to a page that was
+ * scrolled down (the router restores its scroll), the first control on screen
+ * keeps it where it was; otherwise the page's preferred control. `final` is
+ * false for a stand-in (the menu's current page while the hero loads).
+ */
+function getPageTarget(): { element: HTMLElement; final: boolean } | null {
+	if (window.scrollY > PAGE_TOP) {
+		const header = document.querySelector(HEADER_SELECTOR);
+		const headerBottom = Math.max(0, header?.getBoundingClientRect().bottom ?? 0);
+		const onScreen = getTvFocusCandidates()
+			.filter((element) => !element.closest(CHROME_SELECTOR))
+			.map((element) => ({ element, rect: element.getBoundingClientRect() }))
+			.filter(
+				({ rect }) =>
+					rect.top >= headerBottom - 1 &&
+					rect.top < window.innerHeight &&
+					rect.right > 0 &&
+					rect.left < window.innerWidth,
+			);
+		const first = firstInReadingOrder(onScreen);
+		if (first) return { element: first, final: true };
+	}
+	const element = getInitialTarget(null);
+	if (!element) return null;
+	return { element, final: element.matches(`${AUTOFOCUS_SELECTOR}, [data-tv-entry]`) };
+}
+
+/** Scrolled less than this, a page counts as at its top (the header's tuck point). */
+const PAGE_TOP = 48;
+/** How long after a page arrives its main control may still take focus. */
+const PAGE_SETTLE_MS = 5000;
+const PAGE_EVENT = "aurora:tv-page";
+
+/**
+ * Tells the remote a new page is showing (call it once a route rendered):
+ * if nothing has focus, its main control gets it, as soon as it's there.
+ */
+export function announceTvPage() {
+	window.dispatchEvent(new Event(PAGE_EVENT));
 }
 
 /** Puts focus on the layer's preferred control. Returns whether it did. */
@@ -533,8 +578,53 @@ export function installTvSpatialNavigation() {
 		focusElement(preferred);
 	}
 
+	/**
+	 * A page that just arrived, while it may still take focus. Its stand-in
+	 * (focused while the main control was still loading) gives way to the
+	 * main control once that appears, unless the viewer moved on.
+	 */
+	let page: { until: number; standIn: HTMLElement | null } | null = null;
+
+	function expectPage() {
+		page = { until: performance.now() + PAGE_SETTLE_MS, standIn: null };
+		if (!frame) frame = requestAnimationFrame(syncScope);
+	}
+
+	function settlePage() {
+		if (!page) return;
+		if (performance.now() > page.until) {
+			page = null;
+			return;
+		}
+		if (!isTvModeActive()) return;
+		// A layer is open: focus is its business.
+		if (currentScope) {
+			page = null;
+			return;
+		}
+		const active = document.activeElement;
+		const lost =
+			!(active instanceof HTMLElement) || active === document.body || !active.isConnected;
+		// Something has focus already (a text field, the menu the viewer came
+		// from, a control the page focused itself): leave it there.
+		if (!lost && active !== page.standIn) {
+			page = null;
+			return;
+		}
+		const target = getPageTarget();
+		if (!target) return;
+		if (target.element !== active) focusElement(target.element);
+		if (target.final) page = null;
+		else page.standIn = target.element;
+	}
+
 	function syncScope() {
 		frame = 0;
+		syncLayers();
+		settlePage();
+	}
+
+	function syncLayers() {
 		const nextScope = getActiveTvScope();
 		if (nextScope === currentScope) {
 			if (!isTvModeActive()) return;
@@ -622,6 +712,9 @@ export function installTvSpatialNavigation() {
 		else typingIn = field;
 	};
 
+	// The app just started: its first page is on its way.
+	expectPage();
+	window.addEventListener(PAGE_EVENT, expectPage);
 	window.addEventListener("keydown", handleKeyDown);
 	document.addEventListener("focusin", handleFocusIn);
 	document.addEventListener("focusout", handleFocusOut);
@@ -630,6 +723,7 @@ export function installTvSpatialNavigation() {
 	return () => {
 		observer.disconnect();
 		if (frame) cancelAnimationFrame(frame);
+		window.removeEventListener(PAGE_EVENT, expectPage);
 		window.removeEventListener("keydown", handleKeyDown);
 		document.removeEventListener("focusin", handleFocusIn);
 		document.removeEventListener("focusout", handleFocusOut);

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+	announceTvPage,
 	getActiveTvScope,
 	getDirectionalScore,
 	getTvFocusCandidates,
@@ -569,6 +570,83 @@ describe("closing a layer", () => {
 		await nextFrame();
 
 		expect(document.activeElement).toBe(cards[2]);
+	});
+});
+
+describe("a page that just arrived", () => {
+	afterEach(() => {
+		Object.defineProperty(window, "scrollY", { value: 0, configurable: true });
+	});
+
+	function menu() {
+		const element = header({ tucked: false });
+		const home = button("Home", rect(260, 20, 80, 36), element);
+		home.setAttribute("aria-current", "page");
+		return home;
+	}
+
+	it("gets focus on its main control after a cold start, once that has loaded", async () => {
+		const home = menu();
+		await nextFrame();
+		// The hero is still loading: the menu's current page stands in.
+		expect(document.activeElement).toBe(home);
+
+		const play = button("Play now", rect(48, 330, 122, 40), section());
+		play.dataset.tvEntry = "";
+		await nextFrame();
+		expect(document.activeElement).toBe(play);
+	});
+
+	it("leaves focus where the viewer has moved it meanwhile", async () => {
+		const home = menu();
+		const movies = button("Movies", rect(357, 20, 75, 36), home.parentElement as HTMLElement);
+		await nextFrame();
+		movies.focus();
+
+		const play = button("Play now", rect(48, 330, 122, 40), section());
+		play.dataset.tvEntry = "";
+		await nextFrame();
+		expect(document.activeElement).toBe(movies);
+	});
+
+	it("doesn't take focus from a text field or an open dialog", async () => {
+		const field = document.createElement("input");
+		place(field, rect(48, 120, 600, 48));
+		document.body.appendChild(field);
+		field.focus();
+		menu();
+		await nextFrame();
+		expect(document.activeElement).toBe(field);
+
+		field.remove();
+		const dialog = document.createElement("div");
+		dialog.setAttribute("aria-modal", "true");
+		place(dialog, rect(0, 0, 960, 540));
+		document.body.appendChild(dialog);
+		const close = button("Close", rect(880, 20, 40, 40), dialog);
+		announceTvPage();
+		await nextFrame();
+		expect(document.activeElement).toBe(close);
+	});
+
+	it("keeps the place Back restored: the first control on screen, not the hero far above", async () => {
+		await nextFrame();
+		menu();
+		const scrollTo = vi.fn();
+		window.scrollTo = scrollTo as unknown as typeof window.scrollTo;
+		Object.defineProperty(window, "scrollY", { value: 900, configurable: true });
+		const play = button("Play now", rect(48, -570, 122, 40), section());
+		play.dataset.tvEntry = "";
+		const rated = row(section());
+		const cards = [0, 1, 2].map((i) =>
+			button(`rated ${i}`, rect(48 + i * 141, 160, 130, 195), rated),
+		);
+		(document.activeElement as HTMLElement | null)?.blur();
+
+		announceTvPage(); // Back rendered the page again
+		await nextFrame();
+		expect(document.activeElement).toBe(cards[0]);
+		expect(scrollTo).not.toHaveBeenCalled();
 	});
 });
 
