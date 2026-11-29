@@ -1,8 +1,9 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Check, CheckCircle, Circle, Play, Plus, RotateCcw, Star, X } from "lucide-react";
+import { Check, CheckCircle, Circle, Heart, Play, Plus, RotateCcw, Star, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { formatClock } from "../lib/clock";
 import { useI18n } from "../lib/i18n";
+import { qualityLabel } from "../lib/iptv/variants";
 import { type DetailedMediaItem, isResumable, type MediaItem } from "../lib/media";
 import {
 	fetchItemDetailsRuntime,
@@ -114,6 +115,9 @@ export function MediaSpotlightDialog({
 		: data?.item) ?? { ...activeItem, cast: [], studios: [], tags: [] };
 	const similar =
 		activeItem.type === "series" ? (seriesData?.similar ?? []) : (data?.similar ?? []);
+	// Other versions of a live channel (HD, HEVC, 4K…), from IPTV details.
+	const variants: MediaItem[] =
+		data && "variants" in data && Array.isArray(data.variants) ? data.variants : [];
 	const episodes = activeItem.type === "series" ? (seriesData?.episodes ?? []) : [];
 	const nextUp = activeItem.type === "series" ? (seriesData?.nextUp ?? []) : [];
 	const loadingState = activeItem.type === "series" ? seriesLoading : isLoading;
@@ -260,7 +264,10 @@ export function MediaSpotlightDialog({
 						{/* The day's schedule goes below the actions, so Watch live
 						    is on screen when the page opens. */}
 						{detail.type === "channel" ? (
-							<ChannelSchedule channel={detail} onPlay={onPlay} />
+							<>
+								<ChannelVersions current={detail.id} variants={variants} onPlay={onPlay} />
+								<ChannelSchedule channel={detail} onPlay={onPlay} />
+							</>
 						) : null}
 						{item.type === "series" ? (
 							<div className="tv-episodes-section">
@@ -521,6 +528,7 @@ export function MediaSpotlightDialog({
 							{detail.type === "channel" ? (
 								<>
 									<ChannelGuide epg={detail.epg} loading={loadingState} />
+									<ChannelVersions current={detail.id} variants={variants} onPlay={onPlay} />
 									<ChannelSchedule channel={detail} onPlay={onPlay} />
 								</>
 							) : (
@@ -742,6 +750,55 @@ export function MediaSpotlightDialog({
 				</div>
 			</div>
 		</div>
+	);
+}
+
+/**
+ * The versions of a channel the provider lists (HD, HEVC, 4K, a raw feed),
+ * best first, to watch another one than the list shows. The one you watch
+ * last is the one the list shows next time.
+ */
+function ChannelVersions({
+	current,
+	variants,
+	onPlay,
+}: {
+	current: string;
+	variants: MediaItem[];
+	onPlay?: (item: MediaItem) => void;
+}) {
+	const { t } = useI18n();
+	if (variants.length < 2) return null;
+	return (
+		<section className="channel-versions">
+			<p className="eyebrow">{t("iptv.versions")}</p>
+			<ul>
+				{variants.map((variant) => {
+					const quality = qualityLabel(variant.title);
+					const isCurrent = variant.id === current;
+					return (
+						<li key={variant.id}>
+							<button
+								type="button"
+								className={`channel-version${isCurrent ? " channel-version-current" : ""}`}
+								aria-current={isCurrent ? "true" : undefined}
+								onClick={() => onPlay?.(variant)}
+							>
+								<Play size={14} fill="currentColor" aria-hidden="true" />
+								<span className="channel-version-title">{variant.title}</span>
+								{quality ? <span className="channel-version-quality">{quality}</span> : null}
+								{variant.isFavorite ? (
+									<Heart size={13} fill="currentColor" className="channel-version-favorite" />
+								) : null}
+								{isCurrent ? (
+									<span className="channel-version-note">{t("iptv.versionThis")}</span>
+								) : null}
+							</button>
+						</li>
+					);
+				})}
+			</ul>
+		</section>
 	);
 }
 

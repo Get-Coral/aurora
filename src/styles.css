@@ -1348,6 +1348,31 @@ html.tv-mode .hero-copy-in {
   font-weight: 700;
 }
 
+/* A channel card that stands for several versions (HD, HEVC, 4K…). */
+.card-variants {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 2rem;
+  padding: 0 0.6rem;
+  border-radius: 999px;
+  background: rgba(7, 12, 24, 0.55);
+  color: var(--ink-muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.card-variants-corner {
+  position: absolute;
+  top: 0.4rem;
+  right: 0.4rem;
+  z-index: 1;
+  min-height: 1.4rem;
+  padding: 0 0.45rem;
+  font-size: 0.68rem;
+}
+
 .card-hover-actions {
   position: absolute;
   inset: auto 1rem 4.8rem;
@@ -7041,6 +7066,75 @@ html.tv-mode .player-autoplay-cancel {
   min-height: 2.2rem;
   padding: 0 0.9rem;
   font-size: 0.82rem;
+}
+
+/* A channel's versions (HD, HEVC, 4K…) in its details */
+.channel-versions {
+  display: grid;
+  gap: 0.6rem;
+  margin-top: 1.25rem;
+}
+
+.channel-versions ul {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.channel-version {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  width: 100%;
+  padding: 0.55rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 0.8rem;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.channel-version:hover,
+.channel-version:focus-visible {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.channel-version-current {
+  background: rgba(112, 168, 255, 0.12);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.channel-version-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.channel-version-quality {
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ink-muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.channel-version-favorite {
+  flex: none;
+  color: var(--accent-warm);
+}
+
+.channel-version-note {
+  margin-left: auto;
+  color: var(--ink-faint);
+  font-size: 0.78rem;
+  white-space: nowrap;
 }
 
 .player-zap {

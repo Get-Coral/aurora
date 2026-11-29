@@ -43,6 +43,7 @@ import {
 	seriesDetails,
 } from "./mapping";
 import { DEFAULT_SOURCE_OPTIONS, type IptvSourceOptions } from "./source";
+import { compareVariants, variantIndex, variantKey } from "./variants";
 
 /** Where IPTV state lives: SQLite on the server, the device in the app. */
 export interface IptvStateStore {
@@ -84,6 +85,11 @@ export interface IptvBrowseInput {
 	guideOnly?: boolean;
 	/** Series of this genre. */
 	genre?: string;
+	/**
+	 * Channels: show the versions of one channel (`CANVAS HD`, `CANVAS HEVC`)
+	 * as one, the viewer's pick or the best. Not with the My List filter.
+	 */
+	groupVariants?: boolean;
 	offset?: number;
 	limit?: number;
 }
@@ -92,6 +98,8 @@ export interface IptvBrowseResult {
 	items: MediaItem[];
 	total: number;
 	groups: string[];
+	/** Channels: categories of favourite and recently watched channels, those first. */
+	preferredGroups: string[];
 }
 
 export interface IptvOverview {
@@ -208,12 +216,53 @@ export async function iptvOverview(backend: IptvBackend): Promise<IptvOverview> 
 	};
 }
 
-type BrowseRow = { catalog: IptvCatalog; entry: CatalogEntry; score?: number };
+type BrowseRow = {
+	catalog: IptvCatalog;
+	entry: CatalogEntry;
+	score?: number;
+	/** How many versions of this channel the row stands for, when more than one. */
+	variants?: number;
+};
+
+/** The viewer's channels: favourites and recently watched, newest first. */
+interface ViewerChannels {
+	favorites: string[];
+	recent: string[];
+}
+
+async function viewerChannels(backend: IptvBackend): Promise<ViewerChannels> {
+	const live = (rows: { id: string }[]) =>
+		rows.map((row) => row.id).filter((id) => parseIptvId(id)?.kind === "live");
+	const [favorites, history] = await Promise.all([
+		backend.state.list("favorites", 1000).catch(() => []),
+		backend.state.list("history", 200).catch(() => []),
+	]);
+	return { favorites: live(favorites), recent: live(history) };
+}
+
+/**
+ * Categories of the viewer's favourite and recently watched channels, for the
+ * top of the category picker: favourites' first, each once, visible ones only.
+ */
+function preferredGroupsOf(all: IptvCatalog[], viewer: ViewerChannels, groups: string[]) {
+	const visible = new Set(groups);
+	const out = new Set<string>();
+	for (const id of [...viewer.favorites, ...viewer.recent]) {
+		const parts = parseIptvId(id);
+		const catalog = parts && all.find((candidate) => candidate.source === parts.source);
+		const group = catalog && parts ? findEntry(catalog, "live", parts.pid)?.group : undefined;
+		if (group && visible.has(group)) out.add(group);
+		if (out.size >= 30) break;
+	}
+	return [...out];
+}
 
 /** Filter and sort a kind of entry across sources, as the Live TV page shows them. */
 async function browseRows(backend: IptvBackend, input: IptvBrowseInput) {
 	const query = prepareQuery(input.query ?? "");
 	const all = await catalogs(backend);
+	const viewer: ViewerChannels =
+		input.kind === "live" ? await viewerChannels(backend) : { favorites: [], recent: [] };
 	let rows: BrowseRow[] = all.flatMap((catalog) =>
 		listFor(catalog, input.kind).map((entry) => ({ catalog, entry })),
 	);
@@ -250,19 +299,20 @@ async function browseRows(backend: IptvBackend, input: IptvBrowseInput) {
 				("rating" in a.entry ? (a.entry.rating ?? 0) : 0),
 		);
 	else if (query.text) rows.sort((a, b) => (a.score ?? 0) - (b.score ?? 0));
-	else if (input.kind === "live" && !input.favoritesOnly)
-		rows = await favoritesFirst(backend, rows);
-	return { all, rows, groups };
+	else if (input.kind === "live" && !input.favoritesOnly) rows = favoritesFirst(viewer, rows);
+	if (input.kind === "live" && input.groupVariants && !input.favoritesOnly)
+		rows = collapseVariants(viewer, rows);
+	const preferredGroups = input.kind === "live" ? preferredGroupsOf(all, viewer, groups) : [];
+	return { all, rows, groups, preferredGroups };
 }
 
 /**
  * Favourite channels first, so they're at hand without searching; both parts
  * keep the provider's order.
  */
-async function favoritesFirst(backend: IptvBackend, rows: BrowseRow[]) {
-	const favorites = await backend.state.list("favorites", 1000).catch(() => []);
-	if (!favorites.length) return rows;
-	const ids = new Set(favorites.map((favorite) => favorite.id));
+function favoritesFirst(viewer: ViewerChannels, rows: BrowseRow[]) {
+	if (!viewer.favorites.length) return rows;
+	const ids = new Set(viewer.favorites);
 	const pinned: BrowseRow[] = [];
 	const rest: BrowseRow[] = [];
 	for (const row of rows) {
@@ -271,13 +321,92 @@ async function favoritesFirst(backend: IptvBackend, rows: BrowseRow[]) {
 	return pinned.length ? [...pinned, ...rest] : rows;
 }
 
+/** The viewer's own pick among versions: favourites first, then the last watched. */
+function pickRanks(viewer: ViewerChannels) {
+	const picks = new Map<string, number>();
+	for (const [rank, id] of [...viewer.favorites, ...viewer.recent].entries()) {
+		if (!picks.has(id)) picks.set(id, rank);
+	}
+	return picks;
+}
+
+/**
+ * One row per channel: the versions of a channel (see `variants.ts`) collapse
+ * into the place of the first one listed and show the viewer's pick
+ * (favourite, then last watched) or else the best version.
+ */
+function collapseVariants(viewer: ViewerChannels, rows: BrowseRow[]) {
+	const picks = pickRanks(viewer);
+	const groups = new Map<string, BrowseRow[]>();
+	const order = new Map<CatalogEntry, number>();
+	for (const [position, row] of rows.entries()) {
+		if (row.entry.kind !== "live") return rows;
+		order.set(row.entry, position);
+		const key = variantIndex(row.catalog.channels).keyOf.get(row.entry) ?? `pid:${row.entry.pid}`;
+		const id = `${row.catalog.source}\u0000${key}`;
+		const members = groups.get(id);
+		if (members) members.push(row);
+		else groups.set(id, [row]);
+	}
+	return [...groups.values()].map((members) => {
+		const source = (members[0] as BrowseRow).catalog.source;
+		const best = (
+			members.length > 1
+				? [...members].sort((a, b) =>
+						compareVariants(
+							a.entry as CatalogChannel,
+							b.entry as CatalogChannel,
+							(channel) => picks.get(entryId(source, channel)),
+							(channel) => order.get(channel) ?? 0,
+						),
+					)[0]
+				: members[0]
+		) as BrowseRow;
+		const index = variantIndex(best.catalog.channels);
+		const total = index.members.get(index.keyOf.get(best.entry as CatalogChannel) ?? "")?.length;
+		return total && total > 1 ? { ...best, variants: total } : best;
+	});
+}
+
+/**
+ * The versions of a channel, best first, for its details. Empty when the
+ * channel has no other versions.
+ */
+async function channelVariants(
+	backend: IptvBackend,
+	catalog: IptvCatalog,
+	channel: CatalogChannel,
+): Promise<MediaItem[]> {
+	const options = await backend.options(catalog.source).catch(() => DEFAULT_SOURCE_OPTIONS);
+	const channels = visibleCatalog(catalog, options).channels;
+	const index = variantIndex(channels);
+	const key = index.keyOf.get(channel) ?? variantIndex(catalog.channels).keyOf.get(channel);
+	const members = key ? (index.members.get(key) ?? []) : [];
+	if (members.length < 2) return [];
+	const picks = pickRanks(await viewerChannels(backend));
+	const order = new Map(members.map((member, position) => [member, position]));
+	const sorted = [...members].sort((a, b) =>
+		compareVariants(
+			a,
+			b,
+			(member) => picks.get(entryId(catalog.source, member)),
+			(member) => order.get(member) ?? 0,
+		),
+	);
+	// No guide requests here: a list of versions only needs names.
+	return withState(
+		backend,
+		sorted.map((member) => channelItem(catalog.source, member, backend.art)),
+	);
+}
+
 export async function browseIptv(
 	backend: IptvBackend,
 	input: IptvBrowseInput,
 ): Promise<IptvBrowseResult> {
 	const limit = Math.min(Math.max(input.limit ?? 48, 1), 200);
 	const offset = Math.max(input.offset ?? 0, 0);
-	const { all, rows, groups } = await browseRows(backend, input);
+	const { all, rows, groups, preferredGroups } = await browseRows(backend, input);
 	const page = rows.slice(offset, offset + limit);
 	const items: MediaItem[] = [];
 	for (const catalog of all) {
@@ -285,8 +414,19 @@ export async function browseIptv(
 		if (entries.length) items.push(...(await toItems(backend, catalog, entries)));
 	}
 	const order = new Map(page.map((row, index) => [entryId(row.catalog.source, row.entry), index]));
+	const variants = new Map(
+		page.map((row) => [entryId(row.catalog.source, row.entry), row.variants] as const),
+	);
 	items.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
-	return { items, total: rows.length, groups };
+	return {
+		items: items.map((item) => {
+			const count = variants.get(item.id);
+			return count ? { ...item, variants: count } : item;
+		}),
+		total: rows.length,
+		groups,
+		preferredGroups,
+	};
 }
 
 export interface IptvGuideRow {
@@ -298,6 +438,7 @@ export interface IptvGuideResult {
 	rows: IptvGuideRow[];
 	total: number;
 	groups: string[];
+	preferredGroups: string[];
 }
 
 /** Channels with their programmes in a time window, for the guide timeline. */
@@ -307,7 +448,7 @@ export async function iptvGuideRows(
 ): Promise<IptvGuideResult> {
 	const limit = Math.min(Math.max(input.limit ?? 30, 1), 48);
 	const offset = Math.max(input.offset ?? 0, 0);
-	const { all, rows, groups } = await browseRows(backend, {
+	const { all, rows, groups, preferredGroups } = await browseRows(backend, {
 		...input,
 		kind: "live",
 		guideOnly: true,
@@ -342,7 +483,7 @@ export async function iptvGuideRows(
 	}
 	const order = new Map(page.map((row, index) => [entryId(row.catalog.source, row.entry), index]));
 	out.sort((a, b) => (order.get(a.channel.id) ?? 0) - (order.get(b.channel.id) ?? 0));
-	return { rows: out, total: rows.length, groups };
+	return { rows: out, total: rows.length, groups, preferredGroups };
 }
 
 export interface IptvBrowseRow {
@@ -561,33 +702,64 @@ export async function iptvBrowseRows(
 }
 
 export interface IptvShelves {
+	/** The viewer's favourite channels, most recently added first. */
+	favorites: MediaItem[];
+	/** Recently watched channels, then others with a logo; favourites are in their own row. */
 	live: MediaItem[];
 	movies: MediaItem[];
 	series: MediaItem[];
 }
 
-/** Rows for Home: live channels (favourites first), newest films and series. */
+/**
+ * Rows for Home: favourite channels, live channels (recently watched first),
+ * newest films and series.
+ */
 export async function iptvShelves(backend: IptvBackend, size = 12): Promise<IptvShelves> {
 	const all = await catalogs(backend);
-	const favorites = await backend.state.list("favorites", 200);
-	const watched = await backend.state.list("history", 50);
-	const preferred = [...favorites, ...watched]
-		.map((row) => row.id)
-		.filter((id, index, list) => list.indexOf(id) === index && parseIptvId(id)?.kind === "live");
+	const viewer = await viewerChannels(backend);
+	const favoriteIds = new Set(viewer.favorites);
 
-	const live: MediaItem[] = [];
-	for (const catalog of all) {
-		const picked = new Map<string, CatalogChannel>();
-		for (const id of preferred) {
+	type Pick = { catalog: IptvCatalog; channel: CatalogChannel };
+	const resolve = (ids: string[]) =>
+		ids.flatMap((id): Pick[] => {
 			const parts = parseIptvId(id);
-			const channel = parts?.source === catalog.source && findEntry(catalog, "live", parts.pid);
-			if (channel) picked.set(channel.pid, channel);
+			const catalog = parts && all.find((candidate) => candidate.source === parts.source);
+			const channel = catalog && parts ? findEntry(catalog, "live", parts.pid) : undefined;
+			return catalog && channel ? [{ catalog, channel }] : [];
+		});
+	// Guide data per source in one go, back in the order picked.
+	const itemsFor = async (picks: Pick[]) => {
+		const items: MediaItem[] = [];
+		for (const catalog of all) {
+			const channels = picks.filter((pick) => pick.catalog === catalog).map((pick) => pick.channel);
+			if (channels.length) items.push(...(await toItems(backend, catalog, channels)));
 		}
+		const order = new Map(
+			picks.map((pick, index) => [entryId(pick.catalog.source, pick.channel), index]),
+		);
+		return items.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+	};
+
+	const favorites = resolve(viewer.favorites).slice(0, size);
+
+	// One version of a channel per row: `CANVAS HD` and `CANVAS HEVC` are one.
+	// Only the few channels looked at get a key; Home needn't index them all.
+	const seen = new Set<string>();
+	const keyOf = ({ catalog, channel }: Pick) => `${catalog.source}\u0000${variantKey(channel)}`;
+	for (const pick of favorites) seen.add(keyOf(pick));
+	const live: Pick[] = [];
+	const add = (pick: Pick) => {
+		const key = keyOf(pick);
+		if (live.length >= size || seen.has(key)) return;
+		seen.add(key);
+		live.push(pick);
+	};
+	for (const pick of resolve(viewer.recent.filter((id) => !favoriteIds.has(id)))) add(pick);
+	for (const catalog of all) {
 		for (const channel of catalog.channels) {
-			if (picked.size >= size) break;
-			if (channel.logo) picked.set(channel.pid, channel);
+			if (live.length >= size) break;
+			if (channel.logo) add({ catalog, channel });
 		}
-		live.push(...(await toItems(backend, catalog, [...picked.values()].slice(0, size))));
 	}
 
 	const newest = async (kind: "vod" | "series") => {
@@ -605,7 +777,8 @@ export async function iptvShelves(backend: IptvBackend, size = 12): Promise<Iptv
 	};
 
 	return {
-		live: live.slice(0, size * 2),
+		favorites: await itemsFor(favorites),
+		live: await itemsFor(live),
 		movies: await newest("vod"),
 		series: await newest("series"),
 	};
@@ -968,9 +1141,25 @@ export async function iptvSnapshot(backend: IptvBackend, id: string) {
 
 /** Details plus titles from the same category, shaped like the Jellyfin payload. */
 export async function iptvItemPayload(backend: IptvBackend, id: string) {
-	const [item, similar] = await Promise.all([
+	const [item, similar, variants] = await Promise.all([
 		iptvItemDetails(backend, id),
 		relatedIptv(backend, id, 12).catch(() => [] as MediaItem[]),
+		iptvChannelVariants(backend, id).catch(() => [] as MediaItem[]),
 	]);
-	return { item, similar };
+	const versions = new Set(variants.map((variant) => variant.id));
+	return {
+		item,
+		// Other versions of a channel are listed as versions, not as "more like this".
+		similar: versions.size ? similar.filter((entry) => !versions.has(entry.id)) : similar,
+		variants,
+	};
+}
+
+/** The versions of a live channel (HD, HEVC, 4K…), best first; empty when there's one. */
+export async function iptvChannelVariants(backend: IptvBackend, id: string) {
+	const parts = parseIptvId(id);
+	if (parts?.kind !== "live") return [];
+	const { catalog } = await catalogFor(backend, id);
+	const channel = findEntry(catalog, "live", parts.pid);
+	return channel ? channelVariants(backend, catalog, channel) : [];
 }

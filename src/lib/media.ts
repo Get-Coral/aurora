@@ -43,6 +43,8 @@ export interface MediaItem {
 	/** The provider category an IPTV item belongs to. */
 	group?: string;
 	channelNumber?: number;
+	/** A channel card standing for several versions of the channel (HD, HEVC, 4K…): how many. */
+	variants?: number;
 	epg?: { now?: MediaProgramme; next?: MediaProgramme };
 	/** The day's guide for a live channel, earlier programmes included. */
 	schedule?: MediaProgramme[];

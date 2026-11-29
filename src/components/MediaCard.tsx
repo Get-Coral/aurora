@@ -1,4 +1,4 @@
-import { Check, CheckCircle, Heart, Info, Play, Plus, Radio, Star } from "lucide-react";
+import { Check, CheckCircle, Heart, Info, Layers, Play, Plus, Radio, Star } from "lucide-react";
 import { useState } from "react";
 import { useI18n } from "../lib/i18n";
 import { isResumable, type MediaItem } from "../lib/media";
@@ -36,6 +36,18 @@ export function MediaCard({
 		onNow && onNow.start <= Date.now()
 			? Math.min(100, Math.max(0, ((Date.now() - onNow.start) / (onNow.end - onNow.start)) * 100))
 			: null;
+
+	// A channel with more versions (HD, HEVC, 4K…) to pick from in its details.
+	const variantsLabel =
+		item.variants && item.variants > 1
+			? t("iptv.versionsCount", { count: item.variants })
+			: undefined;
+	const variantsBadge = (className: string) =>
+		variantsLabel ? (
+			<span className={className} title={variantsLabel} role="img" aria-label={variantsLabel}>
+				<Layers size={12} aria-hidden="true" /> {item.variants}
+			</span>
+		) : null;
 
 	function handlePrefetch() {
 		void prefetchMediaDetails(item).catch(() => undefined);
@@ -83,6 +95,10 @@ export function MediaCard({
 
 			<div className="card-overlay" />
 
+			{/* On a TV a channel card hides its top line, so the versions
+			    marker sits in the corner on its own. */}
+			{tvMode ? variantsBadge("card-variants card-variants-corner") : null}
+
 			{channel ? (
 				liveProgress != null ? (
 					<div className="card-progress-bar">
@@ -117,6 +133,7 @@ export function MediaCard({
 					<span />
 				)}
 				<div className="card-badges">
+					{tvMode ? null : variantsBadge("card-variants")}
 					{item.isFavorite ? (
 						<span className="card-favorite">
 							<Heart size={12} fill="currentColor" /> {t("card.favorite")}
