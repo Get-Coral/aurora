@@ -1,9 +1,26 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Check, CheckCircle, Circle, Play, Plus, RotateCcw, Star, X } from "lucide-react";
+import {
+	Check,
+	CheckCircle,
+	Circle,
+	ListVideo,
+	Play,
+	Plus,
+	RotateCcw,
+	Star,
+	X,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { formatClock } from "../lib/clock";
 import { useI18n } from "../lib/i18n";
-import { type DetailedMediaItem, isResumable, type MediaItem } from "../lib/media";
+import {
+	type DetailedMediaItem,
+	episodeAfter,
+	episodeNumbering,
+	isResumable,
+	type MediaItem,
+	parentSeriesOf,
+} from "../lib/media";
 import {
 	fetchItemDetailsRuntime,
 	fetchSeriesDetailsRuntime,
@@ -47,8 +64,12 @@ export function MediaSpotlightDialog({
 	const [selectedSeason, setSelectedSeason] = useState<number | null>(null);
 	const itemId = item?.id;
 
+	// The TV layer stays mounted from one title to the next (a similar title,
+	// an episode's series): start each at its top.
+	const tvShellRef = useRef<HTMLDivElement>(null);
 	useEffect(() => {
 		setSelectedSeason(null);
+		if (item?.id) tvShellRef.current?.scrollTo?.({ top: 0 });
 	}, [item?.id]);
 
 	const markPlayedMutation = useMutation({
@@ -87,6 +108,20 @@ export function MediaSpotlightDialog({
 			return fetchSeriesDetailsRuntime({ data: { id: itemId } });
 		},
 		enabled: open && Boolean(itemId) && item?.type === "series",
+	});
+
+	// An episode opened on its own (from Continue watching) shows where it
+	// belongs on a TV: its series, and the episode after it. Same query as the
+	// series' own details, so "Go to series" opens them at once.
+	const parentSeries = item ? parentSeriesOf(item) : null;
+	const parentSeriesId = parentSeries?.id;
+	const { data: parentSeriesData } = useQuery({
+		queryKey: ["series-details", parentSeriesId],
+		queryFn: () => {
+			if (!parentSeriesId) throw new Error("Missing series id.");
+			return fetchSeriesDetailsRuntime({ data: { id: parentSeriesId } });
+		},
+		enabled: open && tvMode && Boolean(parentSeriesId),
 	});
 
 	// On a TV, Play is where the remote should start, but a series' Play waits
@@ -128,11 +163,25 @@ export function MediaSpotlightDialog({
 		Boolean,
 	);
 
+	// An episode's place in its series (TV only; see the query above).
+	const seriesEpisodes = parentSeriesData?.episodes ?? [];
+	const following = episodeAfter(activeItem, seriesEpisodes);
+	const numbering = episodeNumbering(detail);
+	const seriesTitle = detail.seriesTitle ?? parentSeriesData?.item.title;
+
+	function selectItem(target: MediaItem) {
+		if (onSelectSimilar) onSelectSimilar(target);
+		else window.dispatchEvent(new CustomEvent("aurora:select-media", { detail: target }));
+	}
+
 	function playAction() {
 		if (activeItem.type === "series") {
 			const target = nextUp[0] ?? episodes[0] ?? detail;
 			const targetIdx = episodes.findIndex((e) => e.id === target.id);
 			onPlay?.(target, targetIdx >= 0 ? episodes.slice(targetIdx) : episodes);
+		} else if (following) {
+			// The episodes after it follow, as from the series' episode list.
+			onPlay?.(detail, [detail, ...seriesEpisodes.slice(following.index + 1)]);
 		} else {
 			onPlay?.(detail);
 		}
@@ -153,6 +202,7 @@ export function MediaSpotlightDialog({
 	if (tvMode) {
 		return (
 			<div
+				ref={tvShellRef}
 				className="tv-detail-shell"
 				role="dialog"
 				aria-modal="true"
@@ -175,6 +225,9 @@ export function MediaSpotlightDialog({
 
 				<div className="tv-detail-content page-wrap">
 					<div className="tv-detail-copy">
+						{seriesTitle && activeItem.type === "episode" ? (
+							<p className="eyebrow tv-detail-eyebrow">{seriesTitle}</p>
+						) : null}
 						{detail.logoUrl ? (
 							<img src={detail.logoUrl} alt={detail.title} className="hero-logo" />
 						) : (
@@ -184,6 +237,7 @@ export function MediaSpotlightDialog({
 						)}
 
 						<div className="dialog-meta">
+							{numbering ? <span className="tv-detail-numbering">{numbering}</span> : null}
 							{metadata.map((entry) => (
 								<span key={entry}>{entry}</span>
 							))}
@@ -211,6 +265,15 @@ export function MediaSpotlightDialog({
 							>
 								<Play size={20} fill="currentColor" /> {playLabel}
 							</button>
+							{parentSeries ? (
+								<button
+									type="button"
+									className="secondary-action"
+									onClick={() => selectItem(parentSeriesData?.item ?? parentSeries)}
+								>
+									<ListVideo size={18} /> {t("dialog.goToSeries")}
+								</button>
+							) : null}
 							<button
 								type="button"
 								className="secondary-action"
@@ -293,66 +356,35 @@ export function MediaSpotlightDialog({
 								) : (
 									<div className="tv-episode-list">
 										{seasonEpisodes.map((episode) => {
-											const isNextUp = nextUp[0]?.id === episode.id;
 											const globalIdx = episodes.indexOf(episode);
 											return (
-												<button
+												<TvEpisodeRow
 													key={episode.id}
-													type="button"
-													className={`tv-episode-row${isNextUp ? " tv-episode-next-up" : ""}${episode.played ? " tv-episode-watched" : ""}`}
-													onClick={() =>
+													episode={episode}
+													nextUp={nextUp[0]?.id === episode.id}
+													onPlay={() =>
 														onPlay?.(
 															episode,
 															globalIdx >= 0 ? episodes.slice(globalIdx) : [episode],
 														)
 													}
-												>
-													<div className="tv-episode-thumb-wrap">
-														{(episode.backdropUrl ?? episode.posterUrl) ? (
-															<img
-																src={episode.backdropUrl ?? episode.posterUrl}
-																alt=""
-																className="tv-episode-thumb"
-															/>
-														) : (
-															<div className="tv-episode-thumb tv-episode-thumb-fallback">
-																<span>{episode.episodeNumber}</span>
-															</div>
-														)}
-														{episode.played ? (
-															<div className="tv-episode-watched-overlay">
-																<CheckCircle size={20} />
-															</div>
-														) : episode.progress ? (
-															<div className="tv-episode-progress">
-																<div
-																	className="tv-episode-progress-fill"
-																	style={{ width: `${episode.progress}%` }}
-																/>
-															</div>
-														) : null}
-													</div>
-													<div className="tv-episode-info">
-														<span className="tv-episode-num">
-															{t("generic.episode")} {episode.episodeNumber}
-															{isNextUp ? (
-																<span className="tv-episode-next-badge">
-																	{t("dialog.nextUpReady")}
-																</span>
-															) : null}
-														</span>
-														<strong className="tv-episode-title">{episode.title}</strong>
-														{episode.runtimeMinutes ? (
-															<span className="tv-episode-runtime">{episode.runtimeMinutes}m</span>
-														) : null}
-													</div>
-													<Play size={18} fill="currentColor" className="tv-episode-play-icon" />
-												</button>
+												/>
 											);
 										})}
 									</div>
 								)}
 							</div>
+						) : null}
+
+						{following ? (
+							<section>
+								<p className="tv-detail-section-label">{t("player.upNext")}</p>
+								<TvEpisodeRow
+									episode={following.next}
+									label={episodeNumbering(following.next) ?? undefined}
+									onPlay={() => onPlay?.(following.next, seriesEpisodes.slice(following.index + 1))}
+								/>
+							</section>
 						) : null}
 
 						{detail.cast.length > 0 ? (
@@ -374,9 +406,11 @@ export function MediaSpotlightDialog({
 							</div>
 						) : null}
 
-						{/* A section, so focusing a card brings the whole card and the
+						{/* For an episode these are other series, not more of this one;
+						    its series and the next episode stand in for them. A
+						    section, so focusing a card brings the whole card and the
 						    row's title into view. */}
-						{similar.length > 0 ? (
+						{similar.length > 0 && activeItem.type !== "episode" ? (
 							<section>
 								<p className="tv-detail-section-label">{t("dialog.moreLikeThis")}</p>
 								<div className="tv-detail-scroll-row" data-tv-row>
@@ -747,6 +781,59 @@ export function MediaSpotlightDialog({
 				</div>
 			</div>
 		</div>
+	);
+}
+
+/** An episode in the TV detail view: still, number, title; OK plays it. */
+function TvEpisodeRow({
+	episode,
+	label,
+	nextUp = false,
+	onPlay,
+}: {
+	episode: MediaItem;
+	/** Instead of "Episode 4" (another season's, "S2 · E1"). */
+	label?: string;
+	nextUp?: boolean;
+	onPlay: () => void;
+}) {
+	const { t } = useI18n();
+	return (
+		<button
+			type="button"
+			className={`tv-episode-row${nextUp ? " tv-episode-next-up" : ""}${episode.played ? " tv-episode-watched" : ""}`}
+			onClick={onPlay}
+		>
+			<div className="tv-episode-thumb-wrap">
+				{(episode.backdropUrl ?? episode.posterUrl) ? (
+					<img src={episode.backdropUrl ?? episode.posterUrl} alt="" className="tv-episode-thumb" />
+				) : (
+					<div className="tv-episode-thumb tv-episode-thumb-fallback">
+						<span>{episode.episodeNumber}</span>
+					</div>
+				)}
+				{episode.played ? (
+					<div className="tv-episode-watched-overlay">
+						<CheckCircle size={20} />
+					</div>
+				) : episode.progress ? (
+					<div className="tv-episode-progress">
+						<div className="tv-episode-progress-fill" style={{ width: `${episode.progress}%` }} />
+					</div>
+				) : null}
+			</div>
+			<div className="tv-episode-info">
+				<span className="tv-episode-num">
+					{label ?? `${t("generic.episode")} ${episode.episodeNumber}`}
+					{nextUp ? <span className="tv-episode-next-badge">{t("dialog.nextUpReady")}</span> : null}
+				</span>
+				<strong className="tv-episode-title">{episode.title}</strong>
+				{episode.runtimeMinutes ? (
+					<span className="tv-episode-runtime">{episode.runtimeMinutes}m</span>
+				) : null}
+			</div>
+			<Play size={18} fill="currentColor" className="tv-episode-play-icon" />
+		</button>
 	);
 }
 

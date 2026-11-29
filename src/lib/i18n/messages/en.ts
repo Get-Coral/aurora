@@ -114,6 +114,7 @@ export const enMessages: MessageDictionary = {
 	"dialog.markUnwatched": "Mark as unwatched",
 	"dialog.noEpisodes": "No episode list is available for this series in Jellyfin.",
 	"dialog.moreLikeThis": "More like this",
+	"dialog.goToSeries": "Go to series",
 	"dialog.noSimilar": "We could not find similar titles for this item.",
 	"dialog.castFallback": "Cast",
 	"generic.season": "Season",

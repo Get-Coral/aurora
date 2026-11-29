@@ -114,6 +114,7 @@ export const nlMessages: MessageDictionary = {
 	"dialog.markUnwatched": "Markeer als onbekeken",
 	"dialog.noEpisodes": "Er is geen afleveringslijst beschikbaar voor deze serie in Jellyfin.",
 	"dialog.moreLikeThis": "Meer zoals dit",
+	"dialog.goToSeries": "Naar de serie",
 	"dialog.noSimilar": "We konden geen gelijkaardige titels vinden voor dit item.",
 	"dialog.castFallback": "Cast",
 	"generic.season": "Seizoen",

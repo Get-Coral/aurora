@@ -4084,6 +4084,19 @@ html.tv-mode .hero-copy-in {
   color: var(--ink);
 }
 
+/* An episode's series, above its title. */
+.tv-detail-eyebrow {
+  font-size: 0.85rem;
+  letter-spacing: 0.08em;
+  /* Sits right on the title, as one heading. */
+  margin-bottom: -0.6rem;
+}
+
+.tv-detail-numbering {
+  color: var(--ink);
+  font-weight: 700;
+}
+
 .tv-detail-title {
   font-family: var(--font-display);
   font-size: clamp(2.2rem, 10vh, 4rem);
