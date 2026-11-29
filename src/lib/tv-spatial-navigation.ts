@@ -8,9 +8,20 @@
  * - Only the top-most open layer is navigable: a dialog (`aria-modal="true"`)
  *   or `[data-tv-scope]`. Focus can't wander to the page behind it.
  * - When a layer opens, focus moves into it (`data-tv-autofocus` wins); when
- *   it closes, focus returns to where it was before.
+ *   it closes, focus returns to where it was before, also when the layer
+ *   moved focus into itself before this module saw it open.
+ * - A page that just arrived (`announceTvPage`: a cold start, a navigation,
+ *   Back) gets focus on its main control, unless something (a text field, a
+ *   dialog) already has it, so the first key press already moves.
  * - A layer with `data-tv-arrows="manual"` (the player) handles the arrow
  *   keys itself; it can call `moveTvFocus` for its own controls.
+ * - Left/Right stay on their line: they don't leave a `data-tv-row` or reach
+ *   something well above or below, and never go up into the header
+ *   (`data-tv-header`). At the end of a row the key does nothing.
+ * - Up/Down go to the next row: never past a section (`section`, `header`,
+ *   `data-tv-section`) with controls between. Down from the header goes to
+ *   the page's main control (`data-tv-entry`) when it's on screen, else the
+ *   first control below the header.
  */
 
 export type TvDirection = "left" | "right" | "up" | "down";
@@ -75,7 +86,13 @@ export function getTvFocusCandidates(scope: ParentNode = document): HTMLElement[
  * Candidates that line up with the current element (overlap on the other
  * axis) always beat ones that don't, so Right moves along a row of cards
  * instead of jumping to a nearer card in the row below. Among those, the edge
- * gap counts most and the off-axis distance breaks ties.
+ * gap counts most and the off-axis distance breaks ties: from the start edge
+ * for a candidate that fits within the current element's span (Down from a
+ * wide search field lands on the first filter, not the middle one), else
+ * from centre to centre.
+ *
+ * Left/Right don't reach something that is off the line by more than half
+ * the current element's height: at the end of a row the key does nothing.
  */
 export function getDirectionalScore(
 	currentRect: DOMRect,
@@ -108,9 +125,30 @@ export function getDirectionalScore(
 			Math.max(currentRect.top, candidateRect.top)
 		: Math.min(currentRect.right, candidateRect.right) -
 			Math.max(currentRect.left, candidateRect.left);
-	const offAxis = horizontal ? Math.abs(deltaY) : Math.abs(deltaX);
+	if (horizontal && overlap <= 0 && -overlap > currentRect.height / 2) return null;
+
+	const within = horizontal
+		? candidateRect.top >= currentRect.top && candidateRect.bottom <= currentRect.bottom
+		: candidateRect.left >= currentRect.left && candidateRect.right <= currentRect.right;
+	const offAxis = within
+		? horizontal
+			? candidateRect.top - currentRect.top
+			: candidateRect.left - currentRect.left
+		: horizontal
+			? Math.abs(deltaY)
+			: Math.abs(deltaX);
 
 	return (overlap > 0 ? 0 : 1_000_000) + Math.max(0, gap) * 10 + offAxis;
+}
+
+/** Focuses `element` the way the remote does, scrolling it (and its row) into view. */
+export function focusTvElement(element: HTMLElement) {
+	focusElement(element);
+}
+
+/** Whether `element` sits in the app's header (`data-tv-header`). */
+export function isInTvHeader(element: Element) {
+	return element.closest(HEADER_SELECTOR) != null;
 }
 
 function focusElement(element: HTMLElement) {
@@ -141,14 +179,72 @@ function getInitialTarget(scope: HTMLElement | null) {
 	// Then the page's main control (the hero's Play), then the menu's current
 	// page, and only then whatever sits top left.
 	const candidates = getTvFocusCandidates(root);
+	// The menu's current page, not the logo, which links home and counts as
+	// current there too.
 	const main =
 		candidates.find((element) => element.matches("[data-tv-entry]")) ??
+		candidates.find((element) => element.matches('.header-nav [aria-current="page"]')) ??
 		candidates.find((element) => element.matches('[aria-current="page"]'));
 	if (main) return main;
 
-	return candidates
-		.map((element) => ({ element, rect: element.getBoundingClientRect() }))
-		.sort((a, b) => a.rect.top - b.rect.top || a.rect.left - b.rect.left)[0]?.element;
+	// A page with neither (Settings, a "See all" grid) starts on its own first
+	// control, not on the search button at the top of the header.
+	const byPosition = candidates.map((element) => ({
+		element,
+		rect: element.getBoundingClientRect(),
+	}));
+	return (
+		firstInReadingOrder(byPosition.filter(({ element }) => !element.closest(CHROME_SELECTOR))) ??
+		firstInReadingOrder(byPosition)
+	);
+}
+
+/**
+ * Where focus goes on a page that just arrived. Back to a page that was
+ * scrolled down (the router restores its scroll), the first control on screen
+ * keeps it where it was; otherwise the page's preferred control. `final` is
+ * false for a stand-in (the menu's current page while the hero loads).
+ */
+function getPageTarget(): { element: HTMLElement; final: boolean } | null {
+	if (window.scrollY > PAGE_TOP) {
+		const header = document.querySelector(HEADER_SELECTOR);
+		const headerBottom = Math.max(0, header?.getBoundingClientRect().bottom ?? 0);
+		const onScreen = getTvFocusCandidates()
+			.filter((element) => !element.closest(CHROME_SELECTOR))
+			.map((element) => ({ element, rect: element.getBoundingClientRect() }))
+			.filter(
+				({ rect }) =>
+					rect.top >= headerBottom - 1 &&
+					rect.top < window.innerHeight &&
+					rect.right > 0 &&
+					rect.left < window.innerWidth,
+			);
+		const first = firstInReadingOrder(onScreen);
+		if (first) return { element: first, final: true };
+	}
+	const element = getInitialTarget(null);
+	if (!element) return null;
+	return { element, final: element.matches(`${AUTOFOCUS_SELECTOR}, [data-tv-entry]`) };
+}
+
+/** Scrolled less than this, a page counts as at its top (the header's tuck point). */
+const PAGE_TOP = 48;
+/** How long after a page arrives its main control may still take focus. */
+const PAGE_SETTLE_MS = 5000;
+/**
+ * How long a stand-in may wait for the main control. A cold start on a TV
+ * can take ten seconds before the hero's Play shows; the stand-in only gives
+ * way as long as the viewer hasn't moved focus.
+ */
+const STAND_IN_WAIT_MS = 30_000;
+const PAGE_EVENT = "aurora:tv-page";
+
+/**
+ * Tells the remote a new page is showing (call it once a route rendered):
+ * if nothing has focus, its main control gets it, as soon as it's there.
+ */
+export function announceTvPage() {
+	window.dispatchEvent(new Event(PAGE_EVENT));
 }
 
 /** Puts focus on the layer's preferred control. Returns whether it did. */
@@ -177,27 +273,153 @@ export function moveTvFocus(
 	}
 
 	const currentRect = active.getBoundingClientRect();
-	let best: HTMLElement | null = null;
-	let bestScore = Number.POSITIVE_INFINITY;
-	for (const candidate of candidates) {
-		if (candidate === active) continue;
-		let score = getDirectionalScore(currentRect, candidate.getBoundingClientRect(), direction);
+	const horizontal = direction === "left" || direction === "right";
+	const row = active.closest(ROW_SELECTOR);
+	let scored: Scored[] = [];
+	for (const element of candidates) {
+		if (element === active) continue;
+		const rect = element.getBoundingClientRect();
+		let score = getDirectionalScore(currentRect, rect, direction);
+		if (score == null) continue;
+		const chrome: Element | null = element.closest(CHROME_SELECTOR);
+		if (horizontal) {
+			// Left/Right never go up into the header from the page, and don't
+			// leave a row for something beside it that isn't on its line: at
+			// the end of a row the key does nothing.
+			if (chrome && !chrome.contains(active)) continue;
+			if (row && !row.contains(element) && !overlapsVertically(currentRect, rect)) continue;
+		}
 		// A last-resort area (the tucked-away header) is only a stop when
 		// nothing else lies in that direction.
-		if (score != null && candidate.closest(LAST_RESORT_SELECTOR)) score += LAST_RESORT_PENALTY;
-		if (score != null && score < bestScore) {
-			bestScore = score;
-			best = candidate;
+		if (element.closest(LAST_RESORT_SELECTOR)) score += LAST_RESORT_PENALTY;
+		scored.push({ element, rect, score, chrome: chrome != null });
+	}
+	if (!horizontal) scored = withoutSkippedRows(active, currentRect, scored, direction);
+
+	let best: Scored | null = null;
+	for (const entry of scored) if (!best || entry.score < best.score) best = entry;
+	if (!best) return false;
+
+	// Leaving the header downward lands on the page's main control, or the
+	// first control under the header, not on whatever lines up with the menu.
+	const header = direction === "down" ? active.closest(HEADER_SELECTOR) : null;
+	if (header && !header.contains(best.element)) {
+		const pageTarget = getPageEntry(scored, header.getBoundingClientRect().bottom);
+		if (pageTarget) {
+			focusElement(pageTarget);
+			return true;
 		}
 	}
 
-	if (!best) return false;
-	focusElement(rememberedInRow(best, active) ?? best);
+	focusElement(rememberedInRow(best.element, active) ?? best.element);
 	return true;
+}
+
+interface Scored {
+	element: HTMLElement;
+	rect: DOMRect;
+	score: number;
+	/** In the header or a last-resort area: not a row of the page. */
+	chrome: boolean;
+}
+
+/** Sections of a page: Up/Down don't pass one with controls in it. */
+const SECTION_SELECTOR = "section, header, [data-tv-section]";
+
+function sectionOf(element: Element) {
+	return element.closest(SECTION_SELECTOR) ?? element;
+}
+
+/**
+ * Up/Down go to the next row. A candidate that lines up with the current
+ * element still loses to a nearer one if reaching it would pass over another
+ * section's controls entirely (the hero's buttons, a toolbar, a whole row
+ * of cards). Controls of the current section or the target's own (a row's
+ * "See all" above its cards) don't count, nor does the header. The nearest
+ * candidate never passes anything, so one always remains.
+ */
+function withoutSkippedRows(
+	active: HTMLElement,
+	currentRect: DOMRect,
+	scored: Scored[],
+	direction: TvDirection,
+) {
+	const fromSection = sectionOf(active);
+	const sections = new Map(scored.map((entry) => [entry, sectionOf(entry.element)]));
+	const between = (other: Scored, target: Scored) =>
+		direction === "down"
+			? other.rect.top >= currentRect.bottom - 1 && other.rect.bottom <= target.rect.top + 1
+			: other.rect.bottom <= currentRect.top + 1 && other.rect.top >= target.rect.bottom - 1;
+
+	return scored.filter((target) => {
+		const targetSection = sections.get(target);
+		return !scored.some((other) => {
+			if (other === target || other.chrome) return false;
+			const section = sections.get(other);
+			if (section === targetSection || section === fromSection) return false;
+			return between(other, target);
+		});
+	});
+}
+
+/**
+ * Where Down from the header goes: the page's main control when it's on
+ * screen, else the first control below the header (top-most, then
+ * left-most).
+ */
+function getPageEntry(scored: Scored[], headerBottom: number) {
+	const onScreen = scored.filter(
+		({ rect, chrome }) =>
+			!chrome &&
+			rect.bottom > headerBottom &&
+			rect.top < window.innerHeight &&
+			rect.right > 0 &&
+			rect.left < window.innerWidth,
+	);
+	const entry = onScreen.find(({ element }) => element.matches("[data-tv-entry]"));
+	if (entry) return entry.element;
+	return firstInReadingOrder(onScreen.filter(({ rect }) => rect.top >= headerBottom - 1));
+}
+
+/** The top-most element, then the left-most among those on its line. */
+/** Scrolls the layer (or the page) a step when focus has nowhere to go. */
+function scrollAlong(direction: "up" | "down", scope: HTMLElement | null) {
+	const step = Math.round(window.innerHeight * 0.4) * (direction === "down" ? 1 : -1);
+	let scroller: Element | null =
+		document.activeElement instanceof HTMLElement ? document.activeElement : scope;
+	while (scroller && scroller !== document.body) {
+		const style = window.getComputedStyle(scroller);
+		if (/(auto|scroll)/.test(style.overflowY) && scroller.scrollHeight > scroller.clientHeight)
+			break;
+		scroller = scroller.parentElement;
+	}
+	if (scroller && scroller !== document.body)
+		scroller.scrollBy?.({ top: step, behavior: "smooth" });
+	else window.scrollBy?.({ top: step, behavior: "smooth" });
+}
+
+function firstInReadingOrder(entries: { element: HTMLElement; rect: DOMRect }[]) {
+	let top: { element: HTMLElement; rect: DOMRect } | undefined;
+	for (const entry of entries) if (!top || entry.rect.top < top.rect.top) top = entry;
+	if (!top) return undefined;
+	const lineEnd = top.rect.top + top.rect.height / 2;
+	let first = top;
+	for (const entry of entries) {
+		if (entry.rect.top < lineEnd && entry.rect.left < first.rect.left) first = entry;
+	}
+	return first.element;
+}
+
+function overlapsVertically(a: DOMRect, b: DOMRect) {
+	return Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top);
 }
 
 const ROW_SELECTOR = "[data-tv-row]";
 const LAST_RESORT_SELECTOR = "[data-tv-last-resort]";
+/** The app's header: Down from it goes to the page's main control. */
+const HEADER_SELECTOR = "[data-tv-header]";
+/** The header and other last-resort areas: Left/Right never move into them. */
+const CHROME_SELECTOR = `${HEADER_SELECTOR}, ${LAST_RESORT_SELECTOR}`;
 const LAST_RESORT_PENALTY = 100_000_000;
 /** The last focused element of each row, for coming back to it. */
 const lastFocusedInRow = new WeakMap<Element, HTMLElement>();
@@ -332,7 +554,13 @@ export function installTvSpatialNavigation() {
 		const scope = getActiveTvScope();
 		if (scope?.dataset.tvArrows === "manual") return;
 
-		if (moveTvFocus(direction, scope)) event.preventDefault();
+		// The key is ours either way. Left unhandled, Android's WebView moves
+		// focus by its own rules: from the end of a row up into the header.
+		event.preventDefault();
+		if (moveTvFocus(direction, scope)) return;
+		// Nothing more that way: Up and Down still reveal the rest of a long
+		// page or dialog (text, a list's end), as the WebView did.
+		if (direction === "up" || direction === "down") scrollAlong(direction, scope);
 	}
 
 	// Focus follows the layers: into a dialog when it opens, back to where it
@@ -349,6 +577,25 @@ export function installTvSpatialNavigation() {
 	let standIn: { scope: HTMLElement; element: HTMLElement } | null = null;
 	/** Frames left to keep looking for a control after focus was lost in a layer. */
 	let recoveryFrames = 0;
+	/** The last few focused elements, most recent last. */
+	const recentFocus: HTMLElement[] = [];
+
+	function rememberFocus(element: EventTarget | null) {
+		if (!(element instanceof HTMLElement)) return;
+		const index = recentFocus.indexOf(element);
+		if (index >= 0) recentFocus.splice(index, 1);
+		recentFocus.push(element);
+		if (recentFocus.length > 8) recentFocus.shift();
+	}
+
+	/** The control focused last outside `scope`: where it was opened from. */
+	function lastFocusedOutside(scope: HTMLElement) {
+		for (let index = recentFocus.length - 1; index >= 0; index--) {
+			const element = recentFocus[index];
+			if (element.isConnected && !scope.contains(element)) return element;
+		}
+		return undefined;
+	}
 
 	function focusNewScope(scope: HTMLElement) {
 		focusTvScope(scope);
@@ -379,8 +626,59 @@ export function installTvSpatialNavigation() {
 		focusElement(preferred);
 	}
 
+	/**
+	 * A page that just arrived, while it may still take focus. Its stand-in
+	 * (focused while the main control was still loading) gives way to the
+	 * main control once that appears, unless the viewer moved on.
+	 */
+	let page: { until: number; standInUntil: number; standIn: HTMLElement | null } | null = null;
+
+	function expectPage() {
+		const now = performance.now();
+		// Announced again while a stand-in still holds focus (the app announces
+		// its first page twice: on install and once it rendered): keep it, or
+		// it would look like a place the viewer chose and never give way.
+		const standIn = page?.standIn && document.activeElement === page.standIn ? page.standIn : null;
+		page = { until: now + PAGE_SETTLE_MS, standInUntil: now + STAND_IN_WAIT_MS, standIn };
+		if (!frame) frame = requestAnimationFrame(syncScope);
+	}
+
+	function settlePage() {
+		if (!page) return;
+		const now = performance.now();
+		if (now > (page.standIn ? page.standInUntil : page.until)) {
+			page = null;
+			return;
+		}
+		if (!isTvModeActive()) return;
+		// A layer is open: focus is its business.
+		if (currentScope) {
+			page = null;
+			return;
+		}
+		const active = document.activeElement;
+		const lost =
+			!(active instanceof HTMLElement) || active === document.body || !active.isConnected;
+		// Something has focus already (a text field, the menu the viewer came
+		// from, a control the page focused itself): leave it there.
+		if (!lost && active !== page.standIn) {
+			page = null;
+			return;
+		}
+		const target = getPageTarget();
+		if (!target) return;
+		if (target.element !== active) focusElement(target.element);
+		if (target.final) page = null;
+		else page.standIn = target.element;
+	}
+
 	function syncScope() {
 		frame = 0;
+		syncLayers();
+		settlePage();
+	}
+
+	function syncLayers() {
 		const nextScope = getActiveTvScope();
 		if (nextScope === currentScope) {
 			if (!isTvModeActive()) return;
@@ -408,15 +706,19 @@ export function installTvSpatialNavigation() {
 		const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 		const previousClosed = previousScope != null && !previousScope.isConnected;
 
-		if (nextScope && !nextScope.contains(active)) {
-			if (previousClosed) {
-				// One layer replaced another (details → player): go back to
-				// where the first one was opened from.
-				const origin = returnFocus.get(previousScope);
-				if (origin) returnFocus.set(nextScope, origin);
-			} else if (active && active !== document.body) {
-				returnFocus.set(nextScope, active);
+		if (nextScope) {
+			// Where to come back to when it closes. One layer that replaced
+			// another (details → player) goes back to where the first one was
+			// opened from. Otherwise it's the control focused last outside it,
+			// also when the layer already put focus into itself before this
+			// frame (the details focus Play straight away when they're cached).
+			if (!returnFocus.has(nextScope)) {
+				const from = previousClosed
+					? returnFocus.get(previousScope)
+					: lastFocusedOutside(nextScope);
+				if (from && !nextScope.contains(from)) returnFocus.set(nextScope, from);
 			}
+			if (nextScope.contains(active)) return;
 			// A newly opened layer gets focus; one that was underneath gets
 			// its origin back if that lives inside it.
 			const origin = previousClosed ? returnFocus.get(previousScope) : undefined;
@@ -445,6 +747,7 @@ export function installTvSpatialNavigation() {
 	});
 
 	const handleFocusIn = (event: FocusEvent) => {
+		rememberFocus(event.target);
 		rememberRowFocus(event.target as Element | null);
 		const field = event.target;
 		if (!isTvModeActive() || !isTextField(field)) return;
@@ -463,6 +766,9 @@ export function installTvSpatialNavigation() {
 		else typingIn = field;
 	};
 
+	// The app just started: its first page is on its way.
+	expectPage();
+	window.addEventListener(PAGE_EVENT, expectPage);
 	window.addEventListener("keydown", handleKeyDown);
 	document.addEventListener("focusin", handleFocusIn);
 	document.addEventListener("focusout", handleFocusOut);
@@ -471,6 +777,7 @@ export function installTvSpatialNavigation() {
 	return () => {
 		observer.disconnect();
 		if (frame) cancelAnimationFrame(frame);
+		window.removeEventListener(PAGE_EVENT, expectPage);
 		window.removeEventListener("keydown", handleKeyDown);
 		document.removeEventListener("focusin", handleFocusIn);
 		document.removeEventListener("focusout", handleFocusOut);

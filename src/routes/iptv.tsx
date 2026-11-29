@@ -376,6 +376,7 @@ function IptvPage() {
 									item={item}
 									priority={index < 8}
 									variant={tab === "live" ? "standard" : "poster"}
+									compact={tab === "live"}
 									onClick={() => dispatchSelect(item)}
 									onPlay={(target) => dispatchPlay(target, items)}
 									onToggleFavorite={(target) =>

@@ -3736,6 +3736,13 @@ html.tv-mode .hero-copy-in {
   inset: 0;
   z-index: 50;
   overflow-y: auto;
+  /* The overlay only darkens a backdrop; without one (a channel) the page
+     behind showed through the details. */
+  background: #050814;
+  /* The remote scrolls this layer to the focused control ("nearest"): keep
+     it clear of the TV's overscan (~5% of the picture) with room for its
+     focus ring and a focused card's scale, instead of flush with the edge. */
+  scroll-padding-block: calc(5vh + 1.25rem);
   animation: hero-crossfade-in 300ms ease forwards;
 }
 
@@ -3806,8 +3813,13 @@ html.tv-mode .hero-copy-in {
   display: flex;
   gap: 1rem;
   overflow-x: auto;
-  padding-bottom: 0.5rem;
   scrollbar-width: none;
+  scroll-padding-inline: 2rem;
+  /* Room for a focused card's ring and scale, which the row's overflow
+     clipped (the first card lost its left edge). The margin takes the
+     padding back, so the cards stay in line with the rest of the page. */
+  padding: 1.25rem 1.5rem;
+  margin: -1.25rem -1.5rem -0.75rem;
 }
 
 .tv-detail-scroll-row::-webkit-scrollbar {
@@ -3953,26 +3965,13 @@ html.tv-mode .hero-copy-in {
   font-weight: 600;
 }
 
+/* No scroller of its own: inside the scrolling detail layer, a list that
+   scrolled too kept its bottom below the screen, so focused episodes sat on
+   the edge of the TV with their ring cut off. The layer scrolls instead. */
 .tv-episode-list {
   display: flex;
   flex-direction: column;
   gap: 0.375rem;
-  max-height: 60vh;
-  overflow-y: auto;
-  padding-right: 0.5rem;
-}
-
-.tv-episode-list::-webkit-scrollbar {
-  width: 4px;
-}
-
-.tv-episode-list::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.tv-episode-list::-webkit-scrollbar-thumb {
-  background: rgba(255,255,255,0.15);
-  border-radius: 2px;
 }
 
 .tv-episode-row {
@@ -4113,6 +4112,19 @@ html.tv-mode .hero-copy-in {
   color: var(--ink);
 }
 
+/* An episode's series, above its title. */
+.tv-detail-eyebrow {
+  font-size: 0.85rem;
+  letter-spacing: 0.08em;
+  /* Sits right on the title, as one heading. */
+  margin-bottom: -0.6rem;
+}
+
+.tv-detail-numbering {
+  color: var(--ink);
+  font-weight: 700;
+}
+
 .tv-detail-title {
   font-family: var(--font-display);
   font-size: clamp(2.2rem, 10vh, 4rem);
@@ -4147,6 +4159,9 @@ html.tv-mode {
   /* The header tucks away once the page scrolls, so a row only needs a
      little room above it. */
   scroll-padding-top: 2.5rem;
+  /* TVs crop about 5% off the picture's edges (overscan): a control focused
+     at the bottom of the screen, its ring included, stays clear of that. */
+  scroll-padding-bottom: calc(5vh + 0.75rem);
   --header-h: 72px; /* always single-row pill on TV */
 }
 
@@ -4190,6 +4205,38 @@ html.tv-mode *:focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 4px;
   border-radius: 0.4rem;
+}
+
+/* A row that scrolls clips whatever sticks out of it, so the ring around
+   its first, last or every item was cut off (the nav pills at the top and
+   bottom, the first card on the left). Padding gives the ring room inside
+   the row; the same negative margin keeps the row where it was, and the
+   scroll padding keeps the ring in view when the row scrolls to an item. */
+html.tv-mode {
+  --tv-focus-room: 0.75rem;
+}
+
+html.tv-mode .header-nav {
+  padding-block: var(--tv-focus-room);
+  margin-block: calc(0.2rem - var(--tv-focus-room)) calc(0.1rem - var(--tv-focus-room));
+}
+
+html.tv-mode .genre-strip {
+  padding: var(--tv-focus-room);
+  margin: calc(-1 * var(--tv-focus-room));
+  scroll-padding-inline: var(--tv-focus-room);
+}
+
+html.tv-mode .browse-row-track {
+  padding-inline: var(--tv-focus-room);
+  margin-inline: calc(-1 * var(--tv-focus-room));
+  scroll-padding-inline: var(--tv-focus-room);
+}
+
+/* The guide is packed edge to edge and scrolls both ways: a ring outside a
+   programme lands on its neighbours or outside the guide, so it goes inside. */
+html.tv-mode .iptv-guide-scroll :focus-visible {
+  outline-offset: -3px;
 }
 
 /* Suppress hover micro-lifts — TV uses focus not hover */
@@ -4280,7 +4327,9 @@ html.tv-mode .library-grid.iptv-channel-grid .media-card-channel {
 }
 
 html.tv-mode .shelf-grid > .media-card-channel img,
-html.tv-mode .iptv-channel-grid .media-card-channel img {
+html.tv-mode .shelf-grid > .media-card-channel .media-card-fallback-channel,
+html.tv-mode .iptv-channel-grid .media-card-channel img,
+html.tv-mode .iptv-channel-grid .media-card-channel .media-card-fallback-channel {
   padding: 1rem 18% 3.2rem;
 }
 
@@ -6389,6 +6438,66 @@ html.tv-mode .player-autoplay-cancel {
   background: linear-gradient(180deg, transparent 45%, rgba(6, 9, 20, 0.9) 100%);
 }
 
+/* A channel without a logo: its initials in the logo's box (the same padding
+   as the logo, in every layout that changes it), so they sit above the name
+   instead of across it. The tile shrinks with the box and never outgrows it. */
+.media-card-fallback-channel {
+  position: absolute;
+  inset: 0;
+  padding: 2.6rem 18% 5.4rem;
+  background: none;
+}
+
+.media-card-fallback-channel span {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  max-height: 4.2rem;
+  min-height: 0;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 28%;
+  background: linear-gradient(145deg, rgba(112, 168, 255, 0.3), rgba(255, 157, 102, 0.18));
+  color: var(--ink);
+  font-size: 1.35rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  line-height: 1;
+}
+
+/* A film or series without artwork: its title on the app's gradient, where
+   the poster would be, between the badges on top and the year below (the
+   card leaves out its own title line then). */
+.media-card-fallback-title {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  padding: 3.4rem 1.1rem 3.8rem;
+  background:
+    radial-gradient(circle at 18% 14%, rgba(112, 168, 255, 0.42), transparent 52%),
+    radial-gradient(circle at 92% 86%, rgba(255, 157, 102, 0.3), transparent 50%),
+    linear-gradient(160deg, #1c2c58 0%, #111c3a 48%, #090f20 100%);
+}
+
+/* Above the card's shading, which is there for text over artwork. */
+.media-card-fallback-title span {
+  position: relative;
+  z-index: 1;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  overflow: hidden;
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  font-weight: 700;
+  line-height: 1.12;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.4);
+}
+
 .card-format-live {
   display: inline-flex;
   align-items: center;
@@ -7003,6 +7112,13 @@ html.tv-mode .player-autoplay-cancel {
   list-style: none;
 }
 
+/* The remote's focus ring sits outside a programme's Watch back button; at
+   the list's top or bottom edge the list's own scrolling cut it off. */
+html.tv-mode .channel-schedule ol {
+  padding-block: 0.75rem;
+  scroll-padding-block: 0.75rem;
+}
+
 .channel-schedule-day {
   position: sticky;
   top: 0;
@@ -7157,11 +7273,16 @@ html.tv-mode .player-autoplay-cancel {
   margin-top: 1.25rem;
 }
 
+.iptv-guide-head {
+  display: grid;
+  gap: 0.6rem;
+  margin-bottom: 0.75rem;
+}
+
 .iptv-guide-nav {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  margin-bottom: 0.75rem;
 }
 
 .iptv-guide-range {
@@ -7170,8 +7291,102 @@ html.tv-mode .player-autoplay-cancel {
   font-size: 0.9rem;
 }
 
+/* The programme in focus, in full. A fixed height, so moving through the
+   grid never moves the grid. */
+.iptv-guide-details {
+  display: grid;
+  grid-template-rows: auto auto 1fr;
+  gap: 0.2rem;
+  height: 6.5rem;
+  overflow: hidden;
+  padding: 0.6rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.iptv-guide-details-meta {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.6rem;
+  overflow: hidden;
+  color: var(--ink-muted);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* The channel name gives way first; what follows it keeps its size. */
+.iptv-guide-details-meta > :not(.iptv-guide-details-channel) {
+  flex: none;
+}
+
+.iptv-guide-details-channel {
+  min-width: 6rem;
+  overflow: hidden;
+  color: var(--ink);
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+
+.iptv-guide-details-channel small {
+  margin-right: 0.35rem;
+  color: var(--ink-faint);
+}
+
+.iptv-guide-details-badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  background: rgba(112, 168, 255, 0.16);
+  color: var(--accent-strong);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.iptv-guide-details-progress {
+  flex: 0 0 4.5rem;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.iptv-guide-details-progress i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+.iptv-guide-details-title {
+  overflow: hidden;
+  font-size: 1.05rem;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.iptv-guide-details p {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--ink-muted);
+  font-size: 0.8rem;
+  line-height: 1.35;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
 .iptv-guide-scroll {
   overflow-x: auto;
+  /* Focus moving through the grid keeps a programme's start clear of the
+     channel column. */
+  scroll-padding-left: var(--guide-channel);
   border: 1px solid var(--line);
   border-radius: 1.2rem;
   background: rgba(255, 255, 255, 0.02);
@@ -7234,18 +7449,18 @@ html.tv-mode .player-autoplay-cancel {
 .iptv-guide-channel {
   display: flex;
   align-items: center;
-  gap: 0.25rem;
-  padding-right: 0.4rem;
+  gap: 0.1rem;
+  padding-left: 0.25rem;
 }
 
 .iptv-guide-channel-button {
   display: flex;
   flex: 1;
   align-items: center;
-  gap: 0.6rem;
+  gap: 0.5rem;
   min-width: 0;
   height: 100%;
-  padding: 0 0.6rem;
+  padding: 0 0.5rem 0 0.35rem;
   border: 0;
   background: none;
   color: var(--ink);
@@ -7255,34 +7470,49 @@ html.tv-mode .player-autoplay-cancel {
 
 .iptv-guide-logo {
   display: grid;
-  flex: 0 0 3rem;
+  flex: 0 0 2.6rem;
   place-items: center;
-  height: 2.2rem;
+  height: 2rem;
   border-radius: 0.5rem;
   background: linear-gradient(160deg, #18264a 0%, #0c1427 100%);
 }
 
 .iptv-guide-logo img {
-  max-width: 2.6rem;
-  max-height: 1.8rem;
+  max-width: 2.3rem;
+  max-height: 1.6rem;
   object-fit: contain;
 }
 
+/* The number above, the name in up to two lines below. */
 .iptv-guide-name {
   display: grid;
-  overflow: hidden;
-  font-size: 0.85rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  font-size: 0.82rem;
+  line-height: 1.2;
 }
 
 .iptv-guide-name small {
   color: var(--ink-faint);
-  font-size: 0.7rem;
+  font-size: 0.68rem;
+}
+
+.iptv-guide-name span {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 
 .iptv-guide-channel .icon-button {
   flex: none;
+}
+
+.iptv-guide-favorite {
+  width: 1.9rem;
+  height: 1.9rem;
+  color: var(--ink-faint);
 }
 
 .iptv-guide-favorite.is-favorite {
@@ -7383,6 +7613,55 @@ html.tv-mode .player-autoplay-cancel {
   font-size: 0.8rem;
 }
 
+/* The guide on a TV: a wider channel column so names read in full, and the
+   time controls and the details stay at the top (in from the edge, as the
+   header is) while the rows scroll under them. */
+html.tv-mode .iptv-guide {
+  --guide-channel: 15.5rem;
+}
+
+/* The time controls sit above the channel column, the details above the
+   timeline: one band, so more rows fit under it. */
+html.tv-mode .iptv-guide-head {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  grid-template-columns: var(--guide-channel) minmax(0, 1fr);
+  align-items: start;
+  margin-bottom: 0.4rem;
+  padding: 3vh 0 0.4rem;
+  background: #060913;
+}
+
+html.tv-mode .iptv-guide-nav {
+  flex-wrap: wrap;
+  row-gap: 0.35rem;
+}
+
+html.tv-mode .iptv-guide-range {
+  flex-basis: 100%;
+  margin-left: 0.2rem;
+  font-size: 0.75rem;
+}
+
+/* Rows reached with the remote stop below that band. */
+html.tv-mode:has(.iptv-guide-head) {
+  scroll-padding-top: 8.5rem;
+}
+
+/* The guide moves the timeline itself (iptv-guide-navigation.ts); the
+   channel column, which never scrolls away, mustn't pull it back to the
+   start when it takes focus. */
+html.tv-mode .iptv-guide-scroll {
+  scroll-padding-left: 0;
+}
+
+/* The focus ring goes inside: around a programme it would cover the rows
+   above and below, and the scroller cuts it off at the edges. */
+html.tv-mode .iptv-guide-scroll :focus-visible {
+  outline-offset: -3px;
+}
+
 .iptv-source-copy span:last-child {
   white-space: normal;
 }
@@ -7412,7 +7691,9 @@ html.tv-mode .player-autoplay-cancel {
   }
 
   .iptv-channel-grid .media-card-channel img,
-  .search-grid .media-card-channel img {
+  .iptv-channel-grid .media-card-channel .media-card-fallback-channel,
+  .search-grid .media-card-channel img,
+  .search-grid .media-card-channel .media-card-fallback-channel {
     padding: 2.4rem 20% 4.6rem;
   }
 
@@ -7459,6 +7740,11 @@ html.tv-mode .player-autoplay-cancel {
   }
 
   .iptv-guide-channel > .icon-button {
+    display: none;
+  }
+
+  .iptv-guide-details-progress,
+  .iptv-guide-details-left {
     display: none;
   }
 
@@ -8028,4 +8314,58 @@ html.tv-mode .library-grid:not(.iptv-channel-grid) .media-card-channel {
    used to fill this space are gone there. */
 html.tv-mode .library-shell {
   padding-top: calc(var(--header-h) + var(--safe-top) + 1.5rem);
+}
+
+/* A row that hasn't come near the screen yet stands in with still card
+   shapes: a shimmer on every one of them kept a slow TV repainting. */
+.browse-row-placeholder .media-card-skeleton::after {
+  animation: none;
+}
+
+/* A poster on a TV has no badges on top and only its year below, so the title
+   of one without artwork gets most of the card, in smaller type. */
+html.tv-mode .media-card-poster .media-card-fallback-title {
+  align-items: flex-start;
+  padding: 0.85rem 0.7rem 2.4rem;
+}
+
+html.tv-mode .media-card-poster .media-card-fallback-title span {
+  -webkit-line-clamp: 5;
+  font-size: 1rem;
+}
+
+/* Channels among other titles (search results) on a TV: their name on one
+   line, so it stays clear of the Live badge on top of a short tile. */
+html.tv-mode .library-grid:not(.iptv-channel-grid) .media-card-channel .card-copy {
+  min-height: 0;
+}
+
+html.tv-mode .library-grid:not(.iptv-channel-grid) .media-card-channel .card-title {
+  display: block;
+  overflow: hidden;
+  font-size: 0.85rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* My List: a section per kind (channels, films, series), each with its own
+   grid, like the sections of the search results. */
+.my-list-section {
+  margin-top: 2rem;
+}
+
+.my-list-section .library-grid {
+  margin-top: 1rem;
+}
+
+html.tv-mode .my-list-section {
+  margin-top: 1.4rem;
+}
+
+html.tv-mode .my-list-section .search-section-title h2 {
+  font-size: 1.25rem;
+}
+
+html.tv-mode .my-list-section .library-grid {
+  margin-top: 0.6rem;
 }

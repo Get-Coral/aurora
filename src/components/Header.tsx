@@ -172,6 +172,9 @@ export default function Header() {
 			data-tv-last-resort={tucked ? "true" : undefined}
 			// One row for the remote: coming up into it lands on the current page.
 			data-tv-row
+			// Left/Right from the page never jump up into it; Down from it goes
+			// to the page's main control.
+			data-tv-header
 		>
 			<nav
 				className={

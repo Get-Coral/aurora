@@ -12,8 +12,8 @@ import com.getcapacitor.annotation.ActivityCallback
 import com.getcapacitor.annotation.CapacitorPlugin
 
 /**
- * Hands an IPTV film or episode from the web player to [TvPlayerActivity] and resolves, once the
- * viewer is back, with where they got to.
+ * Hands an IPTV film or episode (or a live channel with Dolby-only audio) from the web player to
+ * [TvPlayerActivity] and resolves, once the viewer is back, with where they got to.
  */
 @CapacitorPlugin(name = "AuroraPlayer")
 class AuroraPlayerPlugin : Plugin() {
@@ -40,6 +40,7 @@ class AuroraPlayerPlugin : Plugin() {
           putExtra(TvPlayerActivity.EXTRA_FALLBACK_URL, call.getString("fallbackUrl", ""))
           putExtra(TvPlayerActivity.EXTRA_USER_AGENT, call.getString("userAgent", ""))
           putExtra(TvPlayerActivity.EXTRA_ARTWORK_URL, call.getString("artworkUrl", ""))
+          putExtra(TvPlayerActivity.EXTRA_LIVE, call.getBoolean("live", false) == true)
         }
     startActivityForResult(call, intent, "playerClosed")
   }

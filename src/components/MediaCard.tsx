@@ -13,6 +13,22 @@ interface MediaCardProps {
 	variant?: "feature" | "poster" | "standard";
 	onPlay?: (item: MediaItem) => void;
 	onToggleFavorite?: (item: MediaItem) => void;
+	/**
+	 * The card sits in a row or channel grid where a TV shows only its artwork
+	 * and title (see the TV rules in styles.css): the play hint isn't rendered.
+	 */
+	compact?: boolean;
+}
+
+/** Up to two initials for a channel without a logo: "SKY SPORTS ACTION" → "SS". */
+function monogram(title: string) {
+	const initials = title
+		.split(/\s+/)
+		.map((word) => word.match(/[\p{L}\p{N}]/u)?.[0] ?? "")
+		.filter(Boolean)
+		.slice(0, 2)
+		.join("");
+	return (initials || title.slice(0, 1)).toUpperCase();
 }
 
 export function MediaCard({
@@ -22,6 +38,7 @@ export function MediaCard({
 	variant = "standard",
 	onPlay,
 	onToggleFavorite,
+	compact = false,
 }: MediaCardProps) {
 	const { t } = useI18n();
 	const { tvMode } = useTvMode();
@@ -29,6 +46,19 @@ export function MediaCard({
 	const prefetchMediaDetails = usePrefetchMediaDetails();
 	const [imageFailed, setImageFailed] = useState(false);
 	const channel = item.type === "channel";
+	// TV mode hides the hover actions on every card, the play hint on posters
+	// and compact cards, and the badges on top of posters (OK opens the card,
+	// the remote's play key plays it). Hidden or not, those are up to six SVG
+	// icons per card, so on a TV they aren't rendered at all: a page of rows
+	// holds hundreds of cards and a slow TV spent seconds creating them.
+	const showHoverActions = !tvMode;
+	const showPlayHint = !tvMode || (!compact && variant !== "poster");
+	const showTopline = !tvMode || variant !== "poster";
+	const hasArtwork = Boolean(item.backdropUrl ?? item.posterUrl) && !imageFailed;
+	// Without artwork a film or series shows its title large in the artwork's
+	// place, so the line below doesn't repeat it. (An episode's stand-in names
+	// its series; the episode title stays below.)
+	const titleInArtwork = !hasArtwork && !channel && item.type !== "episode";
 	// A programme from the guide (search results) shows itself, on its channel.
 	const airing = item.airing;
 	const onNow = airing ?? item.epg?.now;
@@ -75,9 +105,16 @@ export function MediaCard({
 			}}
 			data-tv-focusable="true"
 		>
-			{(item.backdropUrl ?? item.posterUrl) && !imageFailed ? (
+			{hasArtwork ? (
 				<img
 					onError={() => setImageFailed(true)}
+					onLoad={(event) => {
+						// Some providers answer a missing poster with a 1×1 pixel
+						// image; that is no artwork either. (Channel logos can be SVGs
+						// without a size of their own, so they are left alone.)
+						const image = event.currentTarget;
+						if (!channel && image.naturalWidth < 8 && image.naturalHeight < 8) setImageFailed(true);
+					}}
 					referrerPolicy="no-referrer"
 					src={
 						variant === "poster"
@@ -87,9 +124,19 @@ export function MediaCard({
 					alt={item.title}
 					loading={priority ? "eager" : "lazy"}
 				/>
+			) : channel ? (
+				// In the logo's place, above the name, never over it.
+				<div className="media-card-fallback media-card-fallback-channel" aria-hidden="true">
+					<span>{monogram(item.title)}</span>
+				</div>
 			) : (
-				<div className="media-card-fallback">
-					<span>{item.title.slice(0, 1)}</span>
+				// A title without artwork gets a poster of its own: its name on
+				// the app's gradient, where the artwork would be.
+				<div
+					className="media-card-fallback media-card-fallback-title"
+					aria-hidden={!titleInArtwork}
+				>
+					<span>{titleInArtwork ? item.title : (item.seriesTitle ?? item.title)}</span>
 				</div>
 			)}
 
@@ -115,89 +162,99 @@ export function MediaCard({
 				</div>
 			) : null}
 
-			<div className="card-topline">
-				{/* Only kinds that need saying get a label; a film is the default. */}
-				{channel || item.type === "series" || item.type === "episode" ? (
-					<span className={channel ? "card-format card-format-live" : "card-format"}>
-						{channel ? (
-							<>
-								<Radio size={12} /> {t("card.live")}
-							</>
-						) : item.type === "series" ? (
-							t("card.series")
-						) : (
-							t("card.episode")
-						)}
-					</span>
-				) : (
-					<span />
-				)}
-				<div className="card-badges">
-					{tvMode ? null : variantsBadge("card-variants")}
-					{item.isFavorite ? (
-						<span className="card-favorite">
-							<Heart size={12} fill="currentColor" /> {t("card.favorite")}
+			{showTopline ? (
+				<div className="card-topline">
+					{/* Only kinds that need saying get a label; a film is the default. */}
+					{channel || item.type === "series" || item.type === "episode" ? (
+						<span className={channel ? "card-format card-format-live" : "card-format"}>
+							{channel ? (
+								<>
+									<Radio size={12} /> {t("card.live")}
+								</>
+							) : item.type === "series" ? (
+								t("card.series")
+							) : (
+								t("card.episode")
+							)}
 						</span>
-					) : null}
-					{item.rating != null ? (
-						<span className="card-rating">
-							<Star size={12} fill="currentColor" /> {item.rating.toFixed(1)}
-						</span>
-					) : null}
-				</div>
-			</div>
-
-			<div className="card-hover-actions">
-				<button
-					type="button"
-					className="card-action-button card-action-primary"
-					onClick={(event) => {
-						event.stopPropagation();
-						onPlay?.(item);
-					}}
-					aria-label={resumable ? t("card.resume") : t("card.play")}
-				>
-					<Play size={14} fill="currentColor" />
-					<span className="card-action-label">{resumable ? t("card.resume") : t("card.play")}</span>
-				</button>
-				<button
-					type="button"
-					className="card-action-button"
-					onClick={(event) => {
-						event.stopPropagation();
-						onClick?.();
-					}}
-					aria-label={t("card.details")}
-				>
-					<Info size={14} />
-					<span className="card-action-label">{t("card.details")}</span>
-				</button>
-				<button
-					type="button"
-					className="card-action-button"
-					onClick={(event) => {
-						event.stopPropagation();
-						onToggleFavorite?.(item);
-					}}
-					aria-label={item.isFavorite ? t("card.removeFromMyList") : t("card.addToMyList")}
-				>
-					{item.isFavorite ? (
-						<>
-							<Check size={14} />
-							<span className="card-action-label card-action-label-wide">{t("card.inMyList")}</span>
-						</>
 					) : (
-						<>
-							<Plus size={14} />
-							<span className="card-action-label">{t("card.myList")}</span>
-						</>
+						<span />
 					)}
-				</button>
-			</div>
+					<div className="card-badges">
+						{tvMode ? null : variantsBadge("card-variants")}
+						{item.isFavorite ? (
+							<span className="card-favorite">
+								<Heart size={12} fill="currentColor" /> {t("card.favorite")}
+							</span>
+						) : null}
+						{item.rating != null ? (
+							<span className="card-rating">
+								<Star size={12} fill="currentColor" /> {item.rating.toFixed(1)}
+							</span>
+						) : null}
+					</div>
+				</div>
+			) : null}
+
+			{showHoverActions ? (
+				<div className="card-hover-actions">
+					<button
+						type="button"
+						className="card-action-button card-action-primary"
+						onClick={(event) => {
+							event.stopPropagation();
+							onPlay?.(item);
+						}}
+						aria-label={resumable ? t("card.resume") : t("card.play")}
+					>
+						<Play size={14} fill="currentColor" />
+						<span className="card-action-label">
+							{resumable ? t("card.resume") : t("card.play")}
+						</span>
+					</button>
+					<button
+						type="button"
+						className="card-action-button"
+						onClick={(event) => {
+							event.stopPropagation();
+							onClick?.();
+						}}
+						aria-label={t("card.details")}
+					>
+						<Info size={14} />
+						<span className="card-action-label">{t("card.details")}</span>
+					</button>
+					<button
+						type="button"
+						className="card-action-button"
+						onClick={(event) => {
+							event.stopPropagation();
+							onToggleFavorite?.(item);
+						}}
+						aria-label={item.isFavorite ? t("card.removeFromMyList") : t("card.addToMyList")}
+					>
+						{item.isFavorite ? (
+							<>
+								<Check size={14} />
+								<span className="card-action-label card-action-label-wide">
+									{t("card.inMyList")}
+								</span>
+							</>
+						) : (
+							<>
+								<Plus size={14} />
+								<span className="card-action-label">{t("card.myList")}</span>
+							</>
+						)}
+					</button>
+				</div>
+			) : null}
 
 			<div className="card-body">
 				<div className="card-copy">
-					<p className="card-title">{airing ? airing.title : item.title}</p>
+					{titleInArtwork ? null : (
+						<p className="card-title">{airing ? airing.title : item.title}</p>
+					)}
 					<p className="card-subtitle">
 						{channel
 							? airing
@@ -216,9 +273,11 @@ export function MediaCard({
 					</p>
 				</div>
 
-				<span className="card-action" aria-hidden="true">
-					<Play size={14} fill="currentColor" />
-				</span>
+				{showPlayHint ? (
+					<span className="card-action" aria-hidden="true">
+						<Play size={14} fill="currentColor" />
+					</span>
+				) : null}
 			</div>
 		</div>
 	);

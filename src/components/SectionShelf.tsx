@@ -91,6 +91,8 @@ export function SectionShelf({
 							item={item}
 							priority={index < 4}
 							variant={variantFor(item, index)}
+							// A channel in a TV row shows its logo and name only.
+							compact={item.type === "channel"}
 							onClick={() => onSelect(item)}
 							onPlay={onPlay}
 							onToggleFavorite={onToggleFavorite}

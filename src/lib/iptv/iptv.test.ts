@@ -1,9 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { cleanTitle } from "./catalog";
-import { episodePid, iptvId, parseIptvId, splitEpisodePid, stableHash } from "./ids";
+import {
+	episodePid,
+	iptvId,
+	iptvSeriesIdOf,
+	parseIptvId,
+	splitEpisodePid,
+	stableHash,
+} from "./ids";
 import { parseIptvPlaylist } from "./m3u";
 import { type IptvBackend, iptvShelves, searchIptv } from "./service";
-import { normalizeSourceInput, summarizeSource } from "./source";
+import { maskUsername, normalizeSourceInput, summarizeSource } from "./source";
 import { resolveStream } from "./streams";
 import { tmdbArtwork, xtreamFromPlaylist } from "./urls";
 import { createXmltvReader, parseXmltvTime } from "./xmltv";
@@ -35,6 +42,13 @@ describe("IPTV ids", () => {
 		expect(stableHash("a")).toBe(stableHash("a"));
 		expect(stableHash("a")).not.toBe(stableHash("b"));
 	});
+
+	it("finds the series of an episode id", () => {
+		expect(iptvSeriesIdOf("iptv:ab12:ep:48491_1369542")).toBe("iptv:ab12:series:48491");
+		expect(iptvSeriesIdOf("iptv:ab12:arc:5_29000000_60")).toBeNull();
+		expect(iptvSeriesIdOf("iptv:ab12:series:48491")).toBeNull();
+		expect(iptvSeriesIdOf("jellyfin-id")).toBeNull();
+	});
 });
 
 describe("sources", () => {
@@ -52,6 +66,14 @@ describe("sources", () => {
 		expect(() =>
 			normalizeSourceInput({ kind: "m3u", url: "http://user:pw@provider.example/a.m3u" }),
 		).toThrow();
+	});
+
+	it("masks the account name it shows", () => {
+		expect(maskUsername("eddk58c8ja")).toBe("edd•••8ja");
+		expect(maskUsername("demo12")).toBe("de•••12");
+		expect(maskUsername("demo")).toBe("d•••o");
+		expect(maskUsername("abc")).toBe("•••");
+		expect(maskUsername("")).toBe("•••");
 	});
 
 	it("cleans provider titles", () => {
@@ -418,6 +440,7 @@ describe("next up", () => {
 				type: "episode",
 				title: "Second",
 				seriesTitle: "Show",
+				seriesId: "iptv:ab12:series:9",
 			}),
 		]);
 	});
@@ -534,6 +557,43 @@ describe("browse rows", () => {
 			"Play4",
 		]);
 		expect(guide.rows[0]?.channel.isFavorite).toBe(true);
+	});
+
+	it("gives the guide each programme in the window with its description", async () => {
+		const { iptvGuideRows } = await import("./service");
+		const catalog = {
+			source: "ab12",
+			loadedAt: 0,
+			...(await loadXtreamCatalog(config, api(xtreamResponses))),
+		};
+		const channel = { ...catalog.channels[0]!, pid: "1", epgId: "epg1" };
+		catalog.channels = [channel];
+		const hour = 3600_000;
+		const backend: IptvBackend = {
+			sourceIds: async () => ["ab12"],
+			options: async () => ({ hiddenGroups: [], showAdult: false }),
+			schedule: async () => [],
+			catalog: async () => catalog,
+			vodInfo: async () => undefined,
+			seriesInfo: async () => ({ series: catalog.series[0]!, episodes: [] }),
+			epg: async () =>
+				new Map([
+					[
+						"1",
+						[
+							{ title: "Before", start: 0, end: hour },
+							{ title: "Darts", start: hour, end: 4 * hour, description: "The final." },
+							{ title: "After", start: 9 * hour, end: 10 * hour },
+						],
+					],
+				]),
+			art: (raw) => raw,
+			state: { get: async () => new Map(), list: async () => [], update: async () => {} },
+		};
+		const guide = await iptvGuideRows(backend, { from: 2 * hour, to: 8 * hour });
+		expect(guide.rows[0]?.programmes).toEqual([
+			expect.objectContaining({ title: "Darts", description: "The final." }),
+		]);
 	});
 });
 

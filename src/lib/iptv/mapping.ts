@@ -185,6 +185,7 @@ export function episodeItem(
 			type: "episode",
 			title: episode.title,
 			seriesTitle: series.title,
+			seriesId: entryId(source, series),
 			seasonNumber: episode.season,
 			episodeNumber: episode.episode,
 			overview: episode.plot,

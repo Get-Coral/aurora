@@ -236,6 +236,8 @@ function fromClientJellyfin(item: JellyfinItem): MediaItem {
 		played: item.UserData?.Played,
 		isFavorite: item.UserData?.IsFavorite,
 		seriesTitle: item.SeriesName,
+		// Jellyfin sends it with every episode; the item type leaves it out.
+		seriesId: type === "episode" ? (item as { SeriesId?: string }).SeriesId : undefined,
 		seasonNumber: item.ParentIndexNumber,
 		episodeNumber: item.IndexNumber,
 		childCount: item.ChildCount,
