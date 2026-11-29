@@ -4290,7 +4290,9 @@ html.tv-mode .library-grid.iptv-channel-grid .media-card-channel {
 }
 
 html.tv-mode .shelf-grid > .media-card-channel img,
-html.tv-mode .iptv-channel-grid .media-card-channel img {
+html.tv-mode .shelf-grid > .media-card-channel .media-card-fallback-channel,
+html.tv-mode .iptv-channel-grid .media-card-channel img,
+html.tv-mode .iptv-channel-grid .media-card-channel .media-card-fallback-channel {
   padding: 1rem 18% 3.2rem;
 }
 
@@ -6399,6 +6401,66 @@ html.tv-mode .player-autoplay-cancel {
   background: linear-gradient(180deg, transparent 45%, rgba(6, 9, 20, 0.9) 100%);
 }
 
+/* A channel without a logo: its initials in the logo's box (the same padding
+   as the logo, in every layout that changes it), so they sit above the name
+   instead of across it. The tile shrinks with the box and never outgrows it. */
+.media-card-fallback-channel {
+  position: absolute;
+  inset: 0;
+  padding: 2.6rem 18% 5.4rem;
+  background: none;
+}
+
+.media-card-fallback-channel span {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  max-height: 4.2rem;
+  min-height: 0;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 28%;
+  background: linear-gradient(145deg, rgba(112, 168, 255, 0.3), rgba(255, 157, 102, 0.18));
+  color: var(--ink);
+  font-size: 1.35rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  line-height: 1;
+}
+
+/* A film or series without artwork: its title on the app's gradient, where
+   the poster would be, between the badges on top and the year below (the
+   card leaves out its own title line then). */
+.media-card-fallback-title {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  padding: 3.4rem 1.1rem 3.8rem;
+  background:
+    radial-gradient(circle at 18% 14%, rgba(112, 168, 255, 0.42), transparent 52%),
+    radial-gradient(circle at 92% 86%, rgba(255, 157, 102, 0.3), transparent 50%),
+    linear-gradient(160deg, #1c2c58 0%, #111c3a 48%, #090f20 100%);
+}
+
+/* Above the card's shading, which is there for text over artwork. */
+.media-card-fallback-title span {
+  position: relative;
+  z-index: 1;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  overflow: hidden;
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  font-weight: 700;
+  line-height: 1.12;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.4);
+}
+
 .card-format-live {
   display: inline-flex;
   align-items: center;
@@ -7353,7 +7415,9 @@ html.tv-mode .player-autoplay-cancel {
   }
 
   .iptv-channel-grid .media-card-channel img,
-  .search-grid .media-card-channel img {
+  .iptv-channel-grid .media-card-channel .media-card-fallback-channel,
+  .search-grid .media-card-channel img,
+  .search-grid .media-card-channel .media-card-fallback-channel {
     padding: 2.4rem 20% 4.6rem;
   }
 
@@ -7969,4 +8033,58 @@ html.tv-mode .library-grid:not(.iptv-channel-grid) .media-card-channel {
    used to fill this space are gone there. */
 html.tv-mode .library-shell {
   padding-top: calc(var(--header-h) + var(--safe-top) + 1.5rem);
+}
+
+/* A row that hasn't come near the screen yet stands in with still card
+   shapes: a shimmer on every one of them kept a slow TV repainting. */
+.browse-row-placeholder .media-card-skeleton::after {
+  animation: none;
+}
+
+/* A poster on a TV has no badges on top and only its year below, so the title
+   of one without artwork gets most of the card, in smaller type. */
+html.tv-mode .media-card-poster .media-card-fallback-title {
+  align-items: flex-start;
+  padding: 0.85rem 0.7rem 2.4rem;
+}
+
+html.tv-mode .media-card-poster .media-card-fallback-title span {
+  -webkit-line-clamp: 5;
+  font-size: 1rem;
+}
+
+/* Channels among other titles (search results) on a TV: their name on one
+   line, so it stays clear of the Live badge on top of a short tile. */
+html.tv-mode .library-grid:not(.iptv-channel-grid) .media-card-channel .card-copy {
+  min-height: 0;
+}
+
+html.tv-mode .library-grid:not(.iptv-channel-grid) .media-card-channel .card-title {
+  display: block;
+  overflow: hidden;
+  font-size: 0.85rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* My List: a section per kind (channels, films, series), each with its own
+   grid, like the sections of the search results. */
+.my-list-section {
+  margin-top: 2rem;
+}
+
+.my-list-section .library-grid {
+  margin-top: 1rem;
+}
+
+html.tv-mode .my-list-section {
+  margin-top: 1.4rem;
+}
+
+html.tv-mode .my-list-section .search-section-title h2 {
+  font-size: 1.25rem;
+}
+
+html.tv-mode .my-list-section .library-grid {
+  margin-top: 0.6rem;
 }

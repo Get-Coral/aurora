@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 import { getClientPlaybackContext } from "./platform";
 import { NATIVE_TV_STORAGE_KEY } from "./tv-detection";
 
@@ -39,17 +39,29 @@ export function setNativeTvDetected(isTv: boolean) {
 	if (enabled !== document.documentElement.classList.contains("tv-mode")) applyTvMode(enabled);
 }
 
-export function useTvMode() {
-	const [tvMode, setTvModeState] = useState(false);
+function subscribeTvMode(onChange: () => void) {
+	window.addEventListener(CHANGE_EVENT, onChange);
+	return () => window.removeEventListener(CHANGE_EVENT, onChange);
+}
 
-	// Read from localStorage after hydration. The init script in __root.tsx already
-	// applies the class before paint, so there's no visual flash.
-	useEffect(() => {
-		setTvModeState(getTvMode());
-		const sync = () => setTvModeState(getTvMode());
-		window.addEventListener(CHANGE_EVENT, sync);
-		return () => window.removeEventListener(CHANGE_EVENT, sync);
-	}, []);
+/**
+ * The class on <html> is what the styles follow (the pre-paint script in
+ * __root.tsx sets it from the same settings as getTvMode), so components read
+ * that. Read synchronously, a card knows on its first render whether it is on
+ * a TV, instead of rendering the desktop card first and the TV card after an
+ * effect: on a slow TV that first render was the expensive one.
+ */
+function readTvMode() {
+	return document.documentElement.classList.contains("tv-mode");
+}
+
+/** The prerendered shell is the desktop layout; hydration then catches up. */
+function readServerTvMode() {
+	return false;
+}
+
+export function useTvMode() {
+	const tvMode = useSyncExternalStore(subscribeTvMode, readTvMode, readServerTvMode);
 
 	const setTvMode = useCallback((enabled: boolean) => {
 		try {
@@ -61,7 +73,6 @@ export function useTvMode() {
 		} catch {
 			// ignore
 		}
-		setTvModeState(enabled);
 		applyTvMode(enabled);
 	}, []);
 

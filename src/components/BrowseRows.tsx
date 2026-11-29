@@ -33,29 +33,46 @@ function play(item: MediaItem, queue: MediaItem[]) {
 	);
 }
 
-/** Becomes true once the element comes within reach of the screen. */
-function useNearScreen<T extends Element>() {
+/** Rows rendered straight away; the rest wait until they come near the screen. */
+const EAGER_ROWS = 3;
+/** Asks a row to render now: the row above it has focus (see BrowseRow). */
+const MOUNT_ROW_EVENT = "aurora:mount-row";
+
+/**
+ * Becomes true once the element comes within about one and a half screens of
+ * the viewport, or when the row above it gets focus, and stays true.
+ */
+function useNearScreen<T extends Element>(initial: boolean) {
 	const ref = useRef<T>(null);
-	const [near, setNear] = useState(false);
+	const [near, setNear] = useState(initial);
 	useEffect(() => {
 		const element = ref.current;
 		if (!element || near) return;
+		const show = () => setNear(true);
+		element.addEventListener(MOUNT_ROW_EVENT, show);
+		if (typeof IntersectionObserver === "undefined") {
+			show();
+			return () => element.removeEventListener(MOUNT_ROW_EVENT, show);
+		}
 		const observer = new IntersectionObserver(
 			(entries) => {
-				if (entries.some((entry) => entry.isIntersecting)) setNear(true);
+				if (entries.some((entry) => entry.isIntersecting)) show();
 			},
-			{ rootMargin: "600px 0px" },
+			{ rootMargin: "150% 0px" },
 		);
 		observer.observe(element);
-		return () => observer.disconnect();
+		return () => {
+			observer.disconnect();
+			element.removeEventListener(MOUNT_ROW_EVENT, show);
+		};
 	}, [near]);
 	return { ref, near };
 }
 
-export function BrowseRow({ row }: { row: BrowseRowSpec }) {
+export function BrowseRow({ row, eager = false }: { row: BrowseRowSpec; eager?: boolean }) {
 	const { t } = useI18n();
 	const favorite = useFavoriteAction();
-	const { ref, near } = useNearScreen<HTMLElement>();
+	const { ref, near } = useNearScreen<HTMLElement>(eager);
 	const trackRef = useRef<HTMLDivElement>(null);
 	const [edges, setEdges] = useState({ start: true, end: false });
 	const { data: loaded, isLoading } = useQuery({
@@ -69,11 +86,30 @@ export function BrowseRow({ row }: { row: BrowseRowSpec }) {
 	function updateEdges() {
 		const track = trackRef.current;
 		if (!track) return;
-		setEdges({
-			start: track.scrollLeft < 8,
-			end: track.scrollLeft + track.clientWidth >= track.scrollWidth - 8,
-		});
+		const start = track.scrollLeft < 8;
+		const end = track.scrollLeft + track.clientWidth >= track.scrollWidth - 8;
+		// Scrolling fires this every frame; only a change re-renders the row.
+		setEdges((current) =>
+			current.start === start && current.end === end ? current : { start, end },
+		);
 	}
+
+	/**
+	 * Spatial navigation only reaches cards that exist: whatever the observer
+	 * did, the row below the focused one is always rendered, so Down from the
+	 * last rendered row lands in the next one.
+	 */
+	function mountNextRow() {
+		ref.current?.nextElementSibling?.dispatchEvent(new Event(MOUNT_ROW_EVENT));
+	}
+
+	// Until it comes near, a row is a stand-in of the same size: its heading
+	// and empty card shapes, nothing focusable, no images, no icons.
+	const placeholderShape = row.wide
+		? "media-card-standard"
+		: row.items?.[0]?.type === "channel"
+			? "media-card-standard media-card-channel"
+			: "media-card-poster";
 
 	useEffect(updateEdges, [items.length]);
 
@@ -88,7 +124,11 @@ export function BrowseRow({ row }: { row: BrowseRowSpec }) {
 	if (!row.load && !items.length) return null;
 
 	return (
-		<section ref={ref} className="browse-row">
+		<section
+			ref={ref}
+			className={`browse-row${near ? "" : " browse-row-placeholder"}`}
+			onFocus={mountNextRow}
+		>
 			<div className="browse-row-head">
 				<h2>{row.title}</h2>
 				{row.onSeeAll ? (
@@ -120,29 +160,39 @@ export function BrowseRow({ row }: { row: BrowseRowSpec }) {
 					onScroll={updateEdges}
 					data-tv-row
 				>
-					{items.length
-						? items.map((item) => (
-								<MediaCard
-									key={item.id}
-									item={item}
-									variant={row.wide || item.type === "channel" ? "standard" : "poster"}
-									onClick={() => select(item)}
-									onPlay={(target) => play(target, items)}
-									onToggleFavorite={(target) =>
-										favorite.mutate({ id: target.id, isFavorite: Boolean(target.isFavorite) })
-									}
-								/>
-							))
-						: Array.from({ length: 6 }, (_, index) => (
+					{!near
+						? Array.from({ length: Math.min(row.items?.length ?? 8, 8) }, (_, index) => (
 								<div
 									// biome-ignore lint/suspicious/noArrayIndexKey: placeholders have no identity
 									key={index}
-									className="media-card media-card-poster media-card-skeleton"
+									className={`media-card ${placeholderShape} media-card-skeleton`}
 									aria-hidden="true"
 								/>
-							))}
+							))
+						: items.length
+							? items.map((item) => (
+									<MediaCard
+										key={item.id}
+										item={item}
+										variant={row.wide || item.type === "channel" ? "standard" : "poster"}
+										compact
+										onClick={() => select(item)}
+										onPlay={(target) => play(target, items)}
+										onToggleFavorite={(target) =>
+											favorite.mutate({ id: target.id, isFavorite: Boolean(target.isFavorite) })
+										}
+									/>
+								))
+							: Array.from({ length: 6 }, (_, index) => (
+									<div
+										// biome-ignore lint/suspicious/noArrayIndexKey: placeholders have no identity
+										key={index}
+										className="media-card media-card-poster media-card-skeleton"
+										aria-hidden="true"
+									/>
+								))}
 				</div>
-				{!edges.end && items.length ? (
+				{!edges.end && near && items.length ? (
 					<button
 						type="button"
 						className="browse-row-arrow browse-row-arrow-right"
@@ -234,9 +284,12 @@ export function BrowseRows({
 								// biome-ignore lint/suspicious/noArrayIndexKey: placeholders have no identity
 								key={index}
 								row={{ id: `loading-${index}`, title: "", load: () => new Promise(() => {}) }}
+								eager
 							/>
 						))
-					: rows.map((row) => <BrowseRow key={row.id} row={row} />)}
+					: rows.map((row, index) => (
+							<BrowseRow key={row.id} row={row} eager={index < EAGER_ROWS} />
+						))}
 			</div>
 		</main>
 	);
