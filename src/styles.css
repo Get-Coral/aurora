@@ -4122,6 +4122,9 @@ html.tv-mode {
   /* The header tucks away once the page scrolls, so a row only needs a
      little room above it. */
   scroll-padding-top: 2.5rem;
+  /* TVs crop about 5% off the picture's edges (overscan): a control focused
+     at the bottom of the screen, its ring included, stays clear of that. */
+  scroll-padding-bottom: calc(5vh + 0.75rem);
   --header-h: 72px; /* always single-row pill on TV */
 }
 
