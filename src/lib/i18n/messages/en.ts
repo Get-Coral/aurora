@@ -258,6 +258,11 @@ export const enMessages: MessageDictionary = {
 	"settings.jellyfinSection": "Jellyfin connection",
 	"settings.jellyfinCopy":
 		"Update your Jellyfin server details. Leave API key or password blank to keep the current values.",
+	"settings.jellyfinConnectCopy":
+		"Aurora works with IPTV alone. Connect a Jellyfin server to add your own films and series.",
+	"settings.connectJellyfin": "Connect Jellyfin",
+	"settings.setupOpenSubtitles": "Set up OpenSubtitles",
+	"settings.cancel": "Cancel",
 	"settings.appearanceSection": "Appearance",
 	"settings.language": "Language",
 	"settings.tvMode": "TV mode",

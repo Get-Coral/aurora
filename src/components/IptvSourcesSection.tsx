@@ -342,7 +342,7 @@ export function IptvSourcesSection() {
 	return (
 		<section id="sources" className="overview-card" style={{ padding: "2rem", gap: "1.25rem" }}>
 			<div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
-				<p className="eyebrow">{t("iptv.sourcesSection")}</p>
+				<h2 className="eyebrow">{t("iptv.sourcesSection")}</h2>
 				<p style={{ margin: 0, color: "var(--ink-muted)", fontSize: "0.9rem", lineHeight: 1.6 }}>
 					{t("iptv.sourcesCopy")}
 				</p>
