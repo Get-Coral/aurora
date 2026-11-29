@@ -4122,6 +4122,9 @@ html.tv-mode {
   /* The header tucks away once the page scrolls, so a row only needs a
      little room above it. */
   scroll-padding-top: 2.5rem;
+  /* TVs crop about 5% off the picture's edges (overscan): a control focused
+     at the bottom of the screen, its ring included, stays clear of that. */
+  scroll-padding-bottom: calc(5vh + 0.75rem);
   --header-h: 72px; /* always single-row pill on TV */
 }
 
@@ -4165,6 +4168,38 @@ html.tv-mode *:focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 4px;
   border-radius: 0.4rem;
+}
+
+/* A row that scrolls clips whatever sticks out of it, so the ring around
+   its first, last or every item was cut off (the nav pills at the top and
+   bottom, the first card on the left). Padding gives the ring room inside
+   the row; the same negative margin keeps the row where it was, and the
+   scroll padding keeps the ring in view when the row scrolls to an item. */
+html.tv-mode {
+  --tv-focus-room: 0.75rem;
+}
+
+html.tv-mode .header-nav {
+  padding-block: var(--tv-focus-room);
+  margin-block: calc(0.2rem - var(--tv-focus-room)) calc(0.1rem - var(--tv-focus-room));
+}
+
+html.tv-mode .genre-strip {
+  padding: var(--tv-focus-room);
+  margin: calc(-1 * var(--tv-focus-room));
+  scroll-padding-inline: var(--tv-focus-room);
+}
+
+html.tv-mode .browse-row-track {
+  padding-inline: var(--tv-focus-room);
+  margin-inline: calc(-1 * var(--tv-focus-room));
+  scroll-padding-inline: var(--tv-focus-room);
+}
+
+/* The guide is packed edge to edge and scrolls both ways: a ring outside a
+   programme lands on its neighbours or outside the guide, so it goes inside. */
+html.tv-mode .iptv-guide-scroll :focus-visible {
+  outline-offset: -3px;
 }
 
 /* Suppress hover micro-lifts — TV uses focus not hover */
