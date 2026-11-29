@@ -611,6 +611,19 @@ describe("a page that just arrived", () => {
 		expect(document.activeElement).toBe(home);
 	});
 
+	it("keeps waiting when the page is announced again after the stand-in took focus", async () => {
+		const home = menu();
+		await nextFrame();
+		expect(document.activeElement).toBe(home);
+
+		announceTvPage();
+		await nextFrame();
+		const play = button("Play now", rect(48, 330, 122, 40), section());
+		play.dataset.tvEntry = "";
+		await nextFrame();
+		expect(document.activeElement).toBe(play);
+	});
+
 	it("still moves to the main control when it takes a TV ten seconds to load", async () => {
 		const now = vi.spyOn(performance, "now");
 		try {

@@ -635,7 +635,11 @@ export function installTvSpatialNavigation() {
 
 	function expectPage() {
 		const now = performance.now();
-		page = { until: now + PAGE_SETTLE_MS, standInUntil: now + STAND_IN_WAIT_MS, standIn: null };
+		// Announced again while a stand-in still holds focus (the app announces
+		// its first page twice: on install and once it rendered): keep it, or
+		// it would look like a place the viewer chose and never give way.
+		const standIn = page?.standIn && document.activeElement === page.standIn ? page.standIn : null;
+		page = { until: now + PAGE_SETTLE_MS, standInUntil: now + STAND_IN_WAIT_MS, standIn };
 		if (!frame) frame = requestAnimationFrame(syncScope);
 	}
 
