@@ -596,3 +596,168 @@ describe("browse rows", () => {
 		]);
 	});
 });
+
+describe("channel versions and your channels", () => {
+	async function setup(favoriteIds: string[] = [], historyIds: string[] = []) {
+		const catalog = {
+			source: "ab12",
+			loadedAt: 0,
+			...(await loadXtreamCatalog(config, api(xtreamResponses))),
+		};
+		const base = catalog.channels[0]!;
+		const rows: [string, string, string?][] = [
+			["4K RELAX 1920P", "4K RELAX 1920P"],
+			["CANVAS HD [BE]", "BE| VLAAMS", "canvas.be"],
+			["CANVAS HEVC [BE]", "BE| VLAAMS HEVC", "canvas.be"],
+			["CANVAS 4K [NL]", "NL| ALGEMEEN"],
+			["CANVAS FHD [NL]", "NL| ALGEMEEN"],
+			["CANVAS RAW [NL-CW]", "NL| ALGEMEEN"],
+			["VRT CANVAS ᴿᴬᵂ", "BE| VLAAMS"],
+			["VRT CANVAS FHD [BE]", "BE| VLAAMS"],
+			["EEN HD", "BE| VLAAMS"],
+			["EEN FHD", "BE| VLAAMS 4K"],
+			["SPORT 1 HD", "DE| SPORT"],
+			["SPORT 1 HD", "HU| SPORT"],
+		];
+		catalog.channels = rows.map(([title, group, epgId], index) => ({
+			...base,
+			pid: `${index + 1}`,
+			title,
+			group,
+			epgId,
+			logo: `http://img.example/${index + 1}.png`,
+		}));
+		const favorites = new Set(favoriteIds);
+		const listed = (ids: string[]) =>
+			ids.map((id) => ({
+				id,
+				state: { favorite: favorites.has(id) },
+				snapshot: { id, source: "iptv" as const, type: "channel" as const, title: id, genres: [] },
+			}));
+		const backend: IptvBackend = {
+			sourceIds: async () => ["ab12"],
+			options: async () => ({ hiddenGroups: [], showAdult: false }),
+			schedule: async () => [],
+			catalog: async () => catalog,
+			vodInfo: async () => undefined,
+			seriesInfo: async () => ({ series: catalog.series[0]!, episodes: [] }),
+			epg: async () => new Map(),
+			art: (raw) => raw,
+			state: {
+				get: async (ids) =>
+					new Map(ids.filter((id) => favorites.has(id)).map((id) => [id, { favorite: true }])),
+				list: async (kind) =>
+					kind === "favorites" ? listed(favoriteIds) : kind === "history" ? listed(historyIds) : [],
+				update: async () => {},
+			},
+		};
+		return backend;
+	}
+	const live = (pid: string) => iptvId("ab12", "live", pid);
+	const titles = (items: { title: string }[]) => items.map((item) => item.title);
+
+	it("shows one card per channel, the best version, and searches every version", async () => {
+		const { browseIptv } = await import("./service");
+		const backend = await setup();
+
+		const all = await browseIptv(backend, { kind: "live" });
+		expect(all.total).toBe(12);
+
+		const grouped = await browseIptv(backend, { kind: "live", groupVariants: true });
+		expect(titles(grouped.items)).toEqual([
+			"4K RELAX 1920P",
+			"CANVAS HD [BE]",
+			"CANVAS FHD [NL]",
+			"CANVAS RAW [NL-CW]",
+			"VRT CANVAS ᴿᴬᵂ",
+			"VRT CANVAS FHD [BE]",
+			"EEN FHD",
+			"SPORT 1 HD",
+			"SPORT 1 HD",
+		]);
+		expect(grouped.total).toBe(9);
+		expect(grouped.items.map((item) => item.variants)).toEqual([
+			undefined,
+			2,
+			2,
+			undefined,
+			undefined,
+			undefined,
+			2,
+			undefined,
+			undefined,
+		]);
+
+		// Search finds a version by its own marker; grouped, the match shows.
+		const hevc = await browseIptv(backend, {
+			kind: "live",
+			query: "canvas hevc",
+			groupVariants: true,
+		});
+		expect(titles(hevc.items)).toEqual(["CANVAS HEVC [BE]"]);
+		const canvas = await browseIptv(backend, { kind: "live", query: "canvas" });
+		expect(canvas.total).toBe(7);
+	});
+
+	it("shows the version you picked and keeps My List as you made it", async () => {
+		const { browseIptv } = await import("./service");
+		const backend = await setup([live("3"), live("2")], [live("4")]);
+		const grouped = await browseIptv(backend, { kind: "live", groupVariants: true });
+		// Your favourite version leads, and the one you watched last stands in for NL.
+		expect(titles(grouped.items).slice(0, 3)).toEqual([
+			"CANVAS HEVC [BE]",
+			"4K RELAX 1920P",
+			"CANVAS 4K [NL]",
+		]);
+		const mine = await browseIptv(backend, {
+			kind: "live",
+			favoritesOnly: true,
+			groupVariants: true,
+		});
+		expect(titles(mine.items)).toEqual(["CANVAS HD [BE]", "CANVAS HEVC [BE]"]);
+	});
+
+	it("lists a channel's versions in its details", async () => {
+		const { iptvItemPayload } = await import("./service");
+		const backend = await setup([live("3")]);
+		const nl = await iptvItemPayload(backend, live("4"));
+		expect(titles(nl.variants)).toEqual(["CANVAS FHD [NL]", "CANVAS 4K [NL]"]);
+		// The other version isn't "more like this" as well.
+		expect(nl.similar.map((item) => item.id)).toEqual([live("6")]);
+		// Your favourite version comes first.
+		const be = await iptvItemPayload(backend, live("2"));
+		expect(titles(be.variants)).toEqual(["CANVAS HEVC [BE]", "CANVAS HD [BE]"]);
+		expect(be.variants[0]?.isFavorite).toBe(true);
+		expect((await iptvItemPayload(backend, live("1"))).variants).toEqual([]);
+	});
+
+	it("puts the categories you watch first in the picker", async () => {
+		const { browseIptv, iptvGuideRows } = await import("./service");
+		const backend = await setup([live("11")], [live("4"), live("2"), live("9")]);
+		const result = await browseIptv(backend, { kind: "live" });
+		expect(result.preferredGroups).toEqual(["DE| SPORT", "NL| ALGEMEEN", "BE| VLAAMS"]);
+		expect(result.groups).toHaveLength(7);
+		const guide = await iptvGuideRows(backend, { from: 0, to: 1 });
+		expect(guide.preferredGroups).toEqual(["DE| SPORT", "NL| ALGEMEEN", "BE| VLAAMS"]);
+		expect((await browseIptv(await setup(), { kind: "live" })).preferredGroups).toEqual([]);
+	});
+
+	it("gives favourite channels their own row on Home", async () => {
+		const backend = await setup([live("9"), live("3")], [live("5"), live("9")]);
+		const shelves = await iptvShelves(backend);
+		expect(titles(shelves.favorites)).toEqual(["EEN HD", "CANVAS HEVC [BE]"]);
+		// Watched first, favourites left out, one version per channel.
+		expect(titles(shelves.live)).toEqual([
+			"CANVAS FHD [NL]",
+			"4K RELAX 1920P",
+			"CANVAS RAW [NL-CW]",
+			"VRT CANVAS ᴿᴬᵂ",
+			"VRT CANVAS FHD [BE]",
+			"SPORT 1 HD",
+			"SPORT 1 HD",
+		]);
+		const none = await iptvShelves(await setup());
+		expect(none.favorites).toEqual([]);
+		expect(none.live).toHaveLength(9);
+	});
+});

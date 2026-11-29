@@ -106,7 +106,8 @@ export function IptvGuide({
 	group?: string;
 	query: string;
 	favorites?: boolean;
-	onGroups: (groups: string[]) => void;
+	/** Every category, and those of the viewer's own channels for the top of the picker. */
+	onGroups: (value: { groups: string[]; preferred: string[] }) => void;
 }) {
 	const { t } = useI18n();
 	const favorite = useFavoriteAction();
@@ -166,10 +167,11 @@ export function IptvGuide({
 		[guide.data],
 	);
 	const groups = guide.data?.pages[0]?.groups;
+	const preferredGroups = guide.data?.pages[0]?.preferredGroups;
 
 	useEffect(() => {
-		if (groups) onGroups(groups);
-	}, [groups, onGroups]);
+		if (groups) onGroups({ groups, preferred: preferredGroups ?? [] });
+	}, [groups, preferredGroups, onGroups]);
 
 	const scrollToNow = useCallback(() => {
 		const scroller = scrollRef.current;

@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, CalendarClock, Heart, Search, Settings2, Tv, X } from "lucide-react";
-import { useDeferredValue, useEffect, useRef, useState } from "react";
+import { ArrowLeft, CalendarClock, Heart, Layers, Search, Settings2, Tv, X } from "lucide-react";
+import { useCallback, useDeferredValue, useEffect, useRef, useState } from "react";
 import { IptvGuide } from "../components/IptvGuide";
 import { MediaCard } from "../components/MediaCard";
 import { useFavoriteAction } from "../components/useFavoriteAction";
@@ -24,6 +24,30 @@ interface IptvSearch {
 
 const PAGE_SIZE = 48;
 const SKELETON_KEYS = Array.from({ length: 12 }, (_, index) => `iptv-skeleton-${index}`);
+const GROUP_VARIANTS_KEY = "aurora.iptv.groupVariants";
+
+/**
+ * Whether the channel list shows one card per channel (versions grouped), on
+ * by default and remembered on the device. `ready` once the saved choice is
+ * read, so the list isn't loaded twice.
+ */
+function useGroupVariants() {
+	const [state, setState] = useState({ value: true, ready: false });
+	useEffect(() => {
+		let value = true;
+		try {
+			value = window.localStorage.getItem(GROUP_VARIANTS_KEY) !== "false";
+		} catch {}
+		setState({ value, ready: true });
+	}, []);
+	const set = useCallback((value: boolean) => {
+		setState({ value, ready: true });
+		try {
+			window.localStorage.setItem(GROUP_VARIANTS_KEY, String(value));
+		} catch {}
+	}, []);
+	return [state.value, state.ready, set] as const;
+}
 
 export const Route = createFileRoute("/iptv")({
 	validateSearch: (search: Record<string, unknown>): IptvSearch => ({
@@ -80,6 +104,9 @@ function IptvPage() {
 	const search = useDeferredValue(query.trim());
 	const favoriteMutation = useFavoriteAction();
 	const sentinelRef = useRef<HTMLDivElement>(null);
+	const [groupVariants, groupVariantsReady, setGroupVariants] = useGroupVariants();
+	// My List shows exactly the versions you picked.
+	const grouped = tab === "live" && groupVariants && !favorites;
 
 	const { data: status } = useQuery({
 		queryKey: ["iptv-status"],
@@ -99,6 +126,7 @@ function IptvPage() {
 			sort ?? "default",
 			favorites ?? false,
 			search,
+			grouped,
 		],
 		queryFn: ({ pageParam }) =>
 			fetchIptvBrowseRuntime({
@@ -108,6 +136,7 @@ function IptvPage() {
 				query: search,
 				sort: sort ?? (tab === "live" ? "default" : "added"),
 				favoritesOnly: favorites,
+				groupVariants: grouped,
 				offset: pageParam,
 				limit: PAGE_SIZE,
 			}),
@@ -116,7 +145,8 @@ function IptvPage() {
 			const loaded = pages.reduce((sum, page) => sum + page.items.length, 0);
 			return loaded < last.total ? loaded : undefined;
 		},
-		enabled: Boolean(status?.enabled && status.sources > 0) && tab !== "guide",
+		enabled:
+			Boolean(status?.enabled && status.sources > 0) && tab !== "guide" && groupVariantsReady,
 		// Live guide data goes stale; refresh what's on now every few minutes.
 		refetchInterval: tab === "live" ? 5 * 60_000 : false,
 		staleTime: 60_000,
@@ -124,9 +154,20 @@ function IptvPage() {
 
 	const items = browse.data?.pages.flatMap((page) => page.items) ?? [];
 	const total = browse.data?.pages[0]?.total ?? 0;
-	const [guideGroups, setGuideGroups] = useState<string[]>([]);
-	const groups = [...((tab === "guide" ? guideGroups : browse.data?.pages[0]?.groups) ?? [])].sort(
-		(a, b) => a.localeCompare(b),
+	const [guideGroups, setGuideGroups] = useState<{ groups: string[]; preferred: string[] }>({
+		groups: [],
+		preferred: [],
+	});
+	const groups = [
+		...((tab === "guide" ? guideGroups.groups : browse.data?.pages[0]?.groups) ?? []),
+	].sort((a, b) => a.localeCompare(b));
+	// The categories you watch from, first: a remote scrolls a long list slowly.
+	const preferredGroups =
+		(tab === "guide" ? guideGroups.preferred : browse.data?.pages[0]?.preferredGroups) ?? [];
+	const groupOption = (value: string, key = value) => (
+		<option key={key} value={value}>
+			{value}
+		</option>
 	);
 	const { fetchNextPage, hasNextPage, isFetchingNextPage } = browse;
 
@@ -228,11 +269,18 @@ function IptvPage() {
 						onChange={(event) => update({ group: event.target.value || undefined })}
 					>
 						<option value="">{t("iptv.allGroups")}</option>
-						{groups.map((value) => (
-							<option key={value} value={value}>
-								{value}
-							</option>
-						))}
+						{preferredGroups.length ? (
+							<>
+								<optgroup label={t("iptv.yourGroups")}>
+									{preferredGroups.map((value) => groupOption(value, `yours:${value}`))}
+								</optgroup>
+								<optgroup label={t("iptv.groupsAZ")}>
+									{groups.map((value) => groupOption(value))}
+								</optgroup>
+							</>
+						) : (
+							groups.map((value) => groupOption(value))
+						)}
 					</select>
 					{tab === "vod" || tab === "series" ? (
 						<select
@@ -255,6 +303,17 @@ function IptvPage() {
 					>
 						<Heart size={15} fill={favorites ? "currentColor" : "none"} /> {t("iptv.favorites")}
 					</button>
+					{tab === "live" && !favorites ? (
+						<button
+							type="button"
+							className={`filter-toggle${groupVariants ? " filter-toggle-active" : ""}`}
+							aria-pressed={groupVariants}
+							onClick={() => setGroupVariants(!groupVariants)}
+							data-tv-focusable="true"
+						>
+							<Layers size={15} /> {t("iptv.groupVariants")}
+						</button>
+					) : null}
 				</div>
 			</div>
 

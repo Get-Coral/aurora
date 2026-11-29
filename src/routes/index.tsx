@@ -194,6 +194,7 @@ function HomePage() {
 		enabled: sources.iptv,
 		staleTime: 60_000,
 	});
+	const iptvChannels = iptvShelves?.favorites ?? [];
 	const iptvLive = iptvShelves?.live ?? [];
 	const iptvMovies = iptvShelves?.movies ?? [];
 	const iptvSeries = iptvShelves?.series ?? [];
@@ -424,6 +425,22 @@ function HomePage() {
 						onToggleFavorite={(item) =>
 							favoriteMutation.mutate({ id: item.id, isFavorite: Boolean(item.isFavorite) })
 						}
+					/>
+				) : null}
+				{/* Favourite channels get their own row, right above Live TV. */}
+				{iptvChannels.length > 0 ? (
+					<SectionShelf
+						id="channels"
+						title={t("home.channels.title")}
+						subtitle={t("home.channels.subtitle")}
+						items={iptvChannels}
+						onSelect={dispatchSelect}
+						onPlay={(item) => dispatchPlay(item, iptvChannels)}
+						onToggleFavorite={(item) =>
+							favoriteMutation.mutate({ id: item.id, isFavorite: Boolean(item.isFavorite) })
+						}
+						browseTo="/iptv"
+						browseSearch={{ tab: "live", favorites: true }}
 					/>
 				) : null}
 				{iptvLive.length > 0 ? (

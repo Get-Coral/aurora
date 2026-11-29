@@ -20,7 +20,7 @@ interface SectionShelfProps {
 		| "/history"
 		| "/collections"
 		| "/iptv";
-	browseSearch?: { tab?: "live" | "guide" };
+	browseSearch?: { tab?: "live" | "guide"; favorites?: boolean };
 	emptyTitle?: string;
 	emptyCopy?: string;
 }
@@ -56,7 +56,10 @@ export function SectionShelf({
 		browseTo === "/library/movies" || browseTo === "/library/series"
 			? { sort: "DateCreated", order: "Descending", ratings: "", decade: "", minScore: 0 }
 			: browseTo === "/iptv"
-				? { tab: browseSearch?.tab ?? "live" }
+				? {
+						tab: browseSearch?.tab ?? "live",
+						...(browseSearch?.favorites ? { favorites: true } : {}),
+					}
 				: undefined;
 
 	return (
