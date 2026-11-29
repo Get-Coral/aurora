@@ -22,6 +22,21 @@ import { useTvMode } from "../lib/tv-mode";
 
 const IS_PRERENDER_BUILD = process.env.TSS_PRERENDERING === "true";
 
+/**
+ * The title in Home's hero, kept for as long as the app runs: coming back to
+ * Home, or Home rendering anew while its lists reload, shows the same title
+ * until the TV rotation moves on. Outside the component, so a remount keeps it.
+ */
+let pinnedHero: MediaItem | null = null;
+
+function getPinnedHero() {
+	return pinnedHero;
+}
+
+function pinHero(item: MediaItem) {
+	pinnedHero = item;
+}
+
 function hasGenre(item: MediaItem, genre: string) {
 	return item.genres.some((candidate) => candidate.toLowerCase() === genre.toLowerCase());
 }
@@ -144,7 +159,7 @@ export const Route = createFileRoute("/")({
 function HomePage() {
 	const { t } = useI18n();
 	const sources = Route.useLoaderData() ?? { jellyfin: true, iptv: false };
-	const { data: featured = null } = useQuery({
+	const { data: featured = null, isLoading: featuredLoading } = useQuery({
 		queryKey: ["featured"],
 		queryFn: () => fetchFeaturedRuntime(),
 		enabled: sources.jellyfin,
@@ -153,12 +168,12 @@ function HomePage() {
 		queryKey: ["continue-watching"],
 		queryFn: () => fetchContinueWatchingRuntime(),
 	});
-	const { data: latestMovies = [] } = useQuery({
+	const { data: latestMovies = [], isLoading: latestMoviesLoading } = useQuery({
 		queryKey: ["latest-movies"],
 		queryFn: () => fetchLatestMoviesRuntime(),
 		enabled: sources.jellyfin,
 	});
-	const { data: latestSeries = [] } = useQuery({
+	const { data: latestSeries = [], isLoading: latestSeriesLoading } = useQuery({
 		queryKey: ["latest-series"],
 		queryFn: () => fetchLatestSeriesRuntime(),
 		enabled: sources.jellyfin,
@@ -173,7 +188,7 @@ function HomePage() {
 		queryFn: () => fetchMostPlayedRuntime(),
 		enabled: sources.jellyfin,
 	});
-	const { data: iptvShelves } = useQuery({
+	const { data: iptvShelves, isLoading: iptvShelvesLoading } = useQuery({
 		queryKey: ["iptv-shelves"],
 		queryFn: () => fetchIptvShelvesRuntime(),
 		enabled: sources.iptv,
@@ -182,7 +197,7 @@ function HomePage() {
 	const iptvLive = iptvShelves?.live ?? [];
 	const iptvMovies = iptvShelves?.movies ?? [];
 	const iptvSeries = iptvShelves?.series ?? [];
-	const [heroIndex, setHeroIndex] = useState(0);
+	const [heroPick, setHeroPick] = useState<MediaItem | null>(getPinnedHero);
 	const [insightIndex, setInsightIndex] = useState(0);
 	const [screensaverActive, setScreensaverActive] = useState(false);
 	const [screensaverTime, setScreensaverTime] = useState("");
@@ -194,13 +209,29 @@ function HomePage() {
 	const screensaverCheckRef = useRef<ReturnType<typeof setInterval> | null>(null);
 	const screensaverClockRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-	const heroPool = [
+	const freshPool = [
 		...(featured ? [featured] : []),
 		...latestMovies,
 		...latestSeries,
 		...iptvSeries.filter((item) => item.backdropUrl),
 		...(sources.jellyfin ? [] : iptvMovies.filter((item) => item.posterUrl)),
 	].filter((item, index, arr) => arr.findIndex((c) => c.id === item.id) === index);
+	// The title on screen stays there: it leads the pool while the lists it
+	// came from are refetched (empty for a moment, or reordered, or with
+	// another random "featured" title), instead of the hero collapsing and
+	// coming back with something else.
+	const heroPool =
+		heroPick && !freshPool.some((item) => item.id === heroPick.id)
+			? [heroPick, ...freshPool]
+			: freshPool;
+	const heroIndex = heroPick ? heroPool.findIndex((item) => item.id === heroPick.id) : 0;
+	const heroPoolRef = useRef(heroPool);
+	heroPoolRef.current = heroPool;
+	// Until the first title arrives the hero keeps its place, so the rows
+	// don't sit at the top and then jump down.
+	const heroLoading = sources.jellyfin
+		? featuredLoading || latestMoviesLoading || latestSeriesLoading
+		: sources.iptv && iptvShelvesLoading;
 
 	useEffect(() => {
 		if (heroTimerRef.current) clearInterval(heroTimerRef.current);
@@ -208,13 +239,22 @@ function HomePage() {
 			heroTimerRef.current = setInterval(() => {
 				// Don't swap the title out from under a focused Play button.
 				if (document.getElementById("spotlight")?.contains(document.activeElement)) return;
-				setHeroIndex((i) => (i + 1) % heroPool.length);
+				// The rotation is the one thing that changes the title.
+				const pool = heroPoolRef.current;
+				const current = Math.max(
+					0,
+					pool.findIndex((item) => item.id === getPinnedHero()?.id),
+				);
+				const next = pool[(current + 1) % pool.length];
+				if (next) {
+					pinHero(next);
+					setHeroPick(next);
+				}
 			}, 15000);
 		}
 		return () => {
 			if (heroTimerRef.current) clearInterval(heroTimerRef.current);
 		};
-		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [tvMode, heroPool.length]);
 
 	// Screensaver: activate after 3 min of no interaction; only when not playing
@@ -261,7 +301,15 @@ function HomePage() {
 		};
 	}, [screensaverActive]);
 
-	const spotlightItem = heroPool[heroIndex % Math.max(heroPool.length, 1)] ?? null;
+	const spotlightItem = heroPool[heroIndex] ?? null;
+
+	// The first title shown is the one the hero keeps for the session.
+	useEffect(() => {
+		if (spotlightItem && spotlightItem.id !== getPinnedHero()?.id) {
+			pinHero(spotlightItem);
+			setHeroPick(spotlightItem);
+		}
+	}, [spotlightItem]);
 	const { data: recommendedItems = [] } = useQuery({
 		queryKey: ["recommended-from-item", spotlightItem?.id],
 		queryFn: () => {
@@ -334,6 +382,11 @@ function HomePage() {
 					onMoreInfo={() => dispatchSelect(spotlightItem)}
 					onSelectCompanion={dispatchSelect}
 				/>
+			) : heroLoading ? (
+				<section className="hero-shell" aria-hidden="true">
+					<div className="hero-backdrop-fallback" />
+					<div className="hero-backdrop-overlay" />
+				</section>
 			) : null}
 
 			<div className="home-gradient-band" />
