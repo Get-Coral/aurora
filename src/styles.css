@@ -7179,11 +7179,16 @@ html.tv-mode .channel-schedule ol {
   margin-top: 1.25rem;
 }
 
+.iptv-guide-head {
+  display: grid;
+  gap: 0.6rem;
+  margin-bottom: 0.75rem;
+}
+
 .iptv-guide-nav {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  margin-bottom: 0.75rem;
 }
 
 .iptv-guide-range {
@@ -7192,8 +7197,102 @@ html.tv-mode .channel-schedule ol {
   font-size: 0.9rem;
 }
 
+/* The programme in focus, in full. A fixed height, so moving through the
+   grid never moves the grid. */
+.iptv-guide-details {
+  display: grid;
+  grid-template-rows: auto auto 1fr;
+  gap: 0.2rem;
+  height: 6.5rem;
+  overflow: hidden;
+  padding: 0.6rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.iptv-guide-details-meta {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.6rem;
+  overflow: hidden;
+  color: var(--ink-muted);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* The channel name gives way first; what follows it keeps its size. */
+.iptv-guide-details-meta > :not(.iptv-guide-details-channel) {
+  flex: none;
+}
+
+.iptv-guide-details-channel {
+  min-width: 6rem;
+  overflow: hidden;
+  color: var(--ink);
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+
+.iptv-guide-details-channel small {
+  margin-right: 0.35rem;
+  color: var(--ink-faint);
+}
+
+.iptv-guide-details-badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  background: rgba(112, 168, 255, 0.16);
+  color: var(--accent-strong);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.iptv-guide-details-progress {
+  flex: 0 0 4.5rem;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.iptv-guide-details-progress i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+.iptv-guide-details-title {
+  overflow: hidden;
+  font-size: 1.05rem;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.iptv-guide-details p {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--ink-muted);
+  font-size: 0.8rem;
+  line-height: 1.35;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
 .iptv-guide-scroll {
   overflow-x: auto;
+  /* Focus moving through the grid keeps a programme's start clear of the
+     channel column. */
+  scroll-padding-left: var(--guide-channel);
   border: 1px solid var(--line);
   border-radius: 1.2rem;
   background: rgba(255, 255, 255, 0.02);
@@ -7256,18 +7355,18 @@ html.tv-mode .channel-schedule ol {
 .iptv-guide-channel {
   display: flex;
   align-items: center;
-  gap: 0.25rem;
-  padding-right: 0.4rem;
+  gap: 0.1rem;
+  padding-left: 0.25rem;
 }
 
 .iptv-guide-channel-button {
   display: flex;
   flex: 1;
   align-items: center;
-  gap: 0.6rem;
+  gap: 0.5rem;
   min-width: 0;
   height: 100%;
-  padding: 0 0.6rem;
+  padding: 0 0.5rem 0 0.35rem;
   border: 0;
   background: none;
   color: var(--ink);
@@ -7277,34 +7376,49 @@ html.tv-mode .channel-schedule ol {
 
 .iptv-guide-logo {
   display: grid;
-  flex: 0 0 3rem;
+  flex: 0 0 2.6rem;
   place-items: center;
-  height: 2.2rem;
+  height: 2rem;
   border-radius: 0.5rem;
   background: linear-gradient(160deg, #18264a 0%, #0c1427 100%);
 }
 
 .iptv-guide-logo img {
-  max-width: 2.6rem;
-  max-height: 1.8rem;
+  max-width: 2.3rem;
+  max-height: 1.6rem;
   object-fit: contain;
 }
 
+/* The number above, the name in up to two lines below. */
 .iptv-guide-name {
   display: grid;
-  overflow: hidden;
-  font-size: 0.85rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  font-size: 0.82rem;
+  line-height: 1.2;
 }
 
 .iptv-guide-name small {
   color: var(--ink-faint);
-  font-size: 0.7rem;
+  font-size: 0.68rem;
+}
+
+.iptv-guide-name span {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 
 .iptv-guide-channel .icon-button {
   flex: none;
+}
+
+.iptv-guide-favorite {
+  width: 1.9rem;
+  height: 1.9rem;
+  color: var(--ink-faint);
 }
 
 .iptv-guide-favorite.is-favorite {
@@ -7405,6 +7519,55 @@ html.tv-mode .channel-schedule ol {
   font-size: 0.8rem;
 }
 
+/* The guide on a TV: a wider channel column so names read in full, and the
+   time controls and the details stay at the top (in from the edge, as the
+   header is) while the rows scroll under them. */
+html.tv-mode .iptv-guide {
+  --guide-channel: 15.5rem;
+}
+
+/* The time controls sit above the channel column, the details above the
+   timeline: one band, so more rows fit under it. */
+html.tv-mode .iptv-guide-head {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  grid-template-columns: var(--guide-channel) minmax(0, 1fr);
+  align-items: start;
+  margin-bottom: 0.4rem;
+  padding: 3vh 0 0.4rem;
+  background: #060913;
+}
+
+html.tv-mode .iptv-guide-nav {
+  flex-wrap: wrap;
+  row-gap: 0.35rem;
+}
+
+html.tv-mode .iptv-guide-range {
+  flex-basis: 100%;
+  margin-left: 0.2rem;
+  font-size: 0.75rem;
+}
+
+/* Rows reached with the remote stop below that band. */
+html.tv-mode:has(.iptv-guide-head) {
+  scroll-padding-top: 8.5rem;
+}
+
+/* The guide moves the timeline itself (iptv-guide-navigation.ts); the
+   channel column, which never scrolls away, mustn't pull it back to the
+   start when it takes focus. */
+html.tv-mode .iptv-guide-scroll {
+  scroll-padding-left: 0;
+}
+
+/* The focus ring goes inside: around a programme it would cover the rows
+   above and below, and the scroller cuts it off at the edges. */
+html.tv-mode .iptv-guide-scroll :focus-visible {
+  outline-offset: -3px;
+}
+
 .iptv-source-copy span:last-child {
   white-space: normal;
 }
@@ -7483,6 +7646,11 @@ html.tv-mode .channel-schedule ol {
   }
 
   .iptv-guide-channel > .icon-button {
+    display: none;
+  }
+
+  .iptv-guide-details-progress,
+  .iptv-guide-details-left {
     display: none;
   }
 

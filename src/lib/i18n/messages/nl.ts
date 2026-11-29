@@ -536,6 +536,7 @@ export const nlMessages: MessageDictionary = {
 	"iptv.guideLater": "Later",
 	"iptv.guideNow": "Nu",
 	"iptv.guideEmpty": "Geen zenders met een tv-gids hier.",
+	"iptv.guideMinutesLeft": ({ minutes } = {}) => `nog ${minutes} min`,
 	"player.trackNumber": ({ number } = {}) => `Spoor ${number}`,
 	"player.subtitlesSdh": "SDH",
 	"player.subtitlesForced": "Geforceerd",
