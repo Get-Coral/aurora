@@ -3711,6 +3711,9 @@ html.tv-mode .hero-copy-in {
   inset: 0;
   z-index: 50;
   overflow-y: auto;
+  /* The overlay only darkens a backdrop; without one (a channel) the page
+     behind showed through the details. */
+  background: #050814;
   /* The remote scrolls this layer to the focused control ("nearest"): keep
      it clear of the TV's overscan (~5% of the picture) with room for its
      focus ring and a focused card's scale, instead of flush with the edge. */
