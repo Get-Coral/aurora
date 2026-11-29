@@ -535,4 +535,41 @@ describe("browse rows", () => {
 		]);
 		expect(guide.rows[0]?.channel.isFavorite).toBe(true);
 	});
+
+	it("gives the guide each programme in the window with its description", async () => {
+		const { iptvGuideRows } = await import("./service");
+		const catalog = {
+			source: "ab12",
+			loadedAt: 0,
+			...(await loadXtreamCatalog(config, api(xtreamResponses))),
+		};
+		const channel = { ...catalog.channels[0]!, pid: "1", epgId: "epg1" };
+		catalog.channels = [channel];
+		const hour = 3600_000;
+		const backend: IptvBackend = {
+			sourceIds: async () => ["ab12"],
+			options: async () => ({ hiddenGroups: [], showAdult: false }),
+			schedule: async () => [],
+			catalog: async () => catalog,
+			vodInfo: async () => undefined,
+			seriesInfo: async () => ({ series: catalog.series[0]!, episodes: [] }),
+			epg: async () =>
+				new Map([
+					[
+						"1",
+						[
+							{ title: "Before", start: 0, end: hour },
+							{ title: "Darts", start: hour, end: 4 * hour, description: "The final." },
+							{ title: "After", start: 9 * hour, end: 10 * hour },
+						],
+					],
+				]),
+			art: (raw) => raw,
+			state: { get: async () => new Map(), list: async () => [], update: async () => {} },
+		};
+		const guide = await iptvGuideRows(backend, { from: 2 * hour, to: 8 * hour });
+		expect(guide.rows[0]?.programmes).toEqual([
+			expect.objectContaining({ title: "Darts", description: "The final." }),
+		]);
+	});
 });

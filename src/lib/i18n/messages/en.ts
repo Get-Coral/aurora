@@ -519,6 +519,7 @@ export const enMessages: MessageDictionary = {
 	"iptv.guideLater": "Later",
 	"iptv.guideNow": "Now",
 	"iptv.guideEmpty": "No channels with a TV guide here.",
+	"iptv.guideMinutesLeft": ({ minutes } = {}) => `${minutes} min left`,
 	"player.trackNumber": ({ number } = {}) => `Track ${number}`,
 	"player.subtitlesSdh": "SDH",
 	"player.subtitlesForced": "Forced",
