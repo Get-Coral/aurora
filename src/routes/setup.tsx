@@ -1,10 +1,12 @@
 import { useMutation } from "@tanstack/react-query";
-import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, ArrowRight, Globe, Key, Tv, User, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import { AuroraMark } from "../components/AuroraMark";
+import { IptvSourceForm } from "../components/IptvSourcesSection";
 import { useI18n } from "../lib/i18n";
 import {
+	fetchIptvStatusRuntime,
 	fetchMultiUserSettingsRuntime,
 	fetchSetupStatusRuntime,
 	saveServerConnectionRuntime,
@@ -31,6 +33,7 @@ export const Route = createFileRoute("/setup")({
 					hasPassword: false,
 				},
 				multiUserLocked: false,
+				iptvConfigured: false,
 			};
 		}
 
@@ -39,9 +42,16 @@ export const Route = createFileRoute("/setup")({
 			throw redirect({ to: "/" });
 		}
 
-		const multiUser = await fetchMultiUserSettingsRuntime();
+		const [multiUser, iptv] = await Promise.all([
+			fetchMultiUserSettingsRuntime(),
+			fetchIptvStatusRuntime().catch(() => ({ enabled: false, sources: 0 })),
+		]);
 
-		return { ...setupStatus, multiUserLocked: multiUser.locked };
+		return {
+			...setupStatus,
+			multiUserLocked: multiUser.locked,
+			iptvConfigured: iptv.enabled && iptv.sources > 0,
+		};
 	},
 	component: SetupPage,
 });
@@ -53,6 +63,14 @@ const BASE_STEPS = [
 ];
 
 const MULTIUSER_STEP = { id: "multiuser" as const, icon: Users };
+
+const SOURCE_CHOICES = [
+	{ id: "jellyfin", icon: Globe },
+	{ id: "iptv", icon: Tv },
+	{ id: "both", icon: Users },
+] as const;
+
+type SourceChoice = (typeof SOURCE_CHOICES)[number]["id"];
 
 const ACCOUNT_STEP = { id: "account" as const, icon: User };
 
@@ -70,8 +88,10 @@ function getSteps(multiUserLocked: boolean, signInWithPassword: boolean) {
 function SetupPage() {
 	const { t } = useI18n();
 	const navigate = useNavigate();
-	const { current, multiUserLocked } = Route.useLoaderData();
+	const { current, multiUserLocked, iptvConfigured } = Route.useLoaderData();
 
+	const [choice, setChoice] = useState<SourceChoice | null>(null);
+	const [iptvSaved, setIptvSaved] = useState(iptvConfigured);
 	const [step, setStep] = useState(0);
 	const [url, setUrl] = useState(current.url);
 	const [apiKey, setApiKey] = useState(current.apiKey);
@@ -104,7 +124,20 @@ function SetupPage() {
 			: current_step.id === "account" && signInWithPassword
 				? t("setup.account.passwordHint")
 				: t(`setup.${stepKey}.hint`);
-	const progress = ((step + 1) / totalSteps) * 100;
+	const showIptv = choice === "iptv" || (choice === "both" && !iptvSaved);
+	const stepCount = choice === "iptv" ? 2 : totalSteps + (choice === "both" ? 2 : 1);
+	const stepNumber = showIptv ? 2 : step + (choice === "both" ? 3 : 2);
+	const progress = (stepNumber / stepCount) * 100;
+
+	function backToSources() {
+		setStep(0);
+		setChoice(null);
+	}
+
+	function finishIptv() {
+		setIptvSaved(true);
+		if (choice === "iptv") void navigate({ to: "/" });
+	}
 
 	const singleUserSetupMutation = useMutation({
 		mutationFn: async () =>
@@ -168,156 +201,187 @@ function SetupPage() {
 			</div>
 
 			<div className="setup-flow">
-				<div className="setup-progress-meta">
-					<span className="setup-step-label">
-						{t("setup.stepOf", { step: step + 1, total: totalSteps })}
-					</span>
-					<span className="setup-step-label">{stepTitle}</span>
-				</div>
-				<div className="setup-progress-track">
-					<div className="setup-progress-fill" style={{ width: `${progress}%` }} />
-				</div>
-
-				<div className="setup-card">
-					<div className="setup-step-icon">
-						<Icon size={22} />
-					</div>
-
-					<h1 className="setup-step-title">{stepTitle}</h1>
-					<p className="setup-step-subtitle">{t(`setup.${stepKey}.subtitle`)}</p>
-
-					{current_step.id === "server" && (
-						<div className="setup-field">
-							<label htmlFor="setup-url">{t("setup.serverUrl")}</label>
-							<input
-								id="setup-url"
-								className="setup-input"
-								value={url}
-								onChange={(e) => setUrl(e.target.value)}
-								placeholder="http://localhost:8096"
-								autoFocus
-								onKeyDown={(e) => {
-									if (e.key === "Enter" && canAdvance()) handleNext();
-								}}
-							/>
-						</div>
-					)}
-
-					{current_step.id === "apikey" && (
-						<div className="setup-field">
-							<label htmlFor="setup-apikey">{t("setup.apiKey")}</label>
-							<input
-								id="setup-apikey"
-								className="setup-input"
-								value={apiKey}
-								onChange={(e) => setApiKey(e.target.value)}
-								autoFocus
-								onKeyDown={(e) => {
-									if (e.key === "Enter" && canAdvance()) handleNext();
-								}}
-							/>
-						</div>
-					)}
-
-					{current_step.id === "multiuser" && (
-						<div className="setup-multiuser-choice">
-							<button
-								type="button"
-								className={`setup-multiuser-btn${multiUserEnabled === true ? " selected" : ""}`}
-								onClick={() => setMultiUserEnabled(true)}
-							>
-								<Users size={18} />
-								{t("setup.multiUser.enableButton")}
-							</button>
-							<button
-								type="button"
-								className={`setup-multiuser-btn${multiUserEnabled === false ? " selected" : ""}`}
-								onClick={() => setMultiUserEnabled(false)}
-							>
-								<User size={18} />
-								{t("setup.multiUser.disableButton")}
-							</button>
-						</div>
-					)}
-
-					{current_step.id === "account" && (
-						<>
-							<div className="setup-field">
-								<label htmlFor="setup-username">{t("setup.username")}</label>
-								<input
-									id="setup-username"
-									className="setup-input"
-									value={username}
-									onChange={(e) => setUsername(e.target.value)}
-									autoFocus
-								/>
-							</div>
-							<div className="setup-field">
-								<label htmlFor="setup-password">{t("setup.password")}</label>
-								<input
-									id="setup-password"
-									type="password"
-									className="setup-input"
-									value={password}
-									onChange={(e) => setPassword(e.target.value)}
-									onKeyDown={(e) => {
-										if (signInWithPassword && e.key === "Enter" && canAdvance()) handleNext();
+				{choice === null ? (
+					<div className="setup-card">
+						<p className="setup-step-label">{t("setup.sourceStep")}</p>
+						<h1 className="setup-step-title">{t("setup.sourcesTitle")}</h1>
+						<div className="setup-source-choices">
+							{SOURCE_CHOICES.map(({ id, icon: SourceIcon }) => (
+								<button
+									key={id}
+									type="button"
+									className="setup-multiuser-btn"
+									onClick={() => {
+										if (id === "iptv" && iptvSaved) void navigate({ to: "/" });
+										else setChoice(id);
 									}}
-								/>
-							</div>
-							{signInWithPassword ? null : (
-								<div className="setup-field">
-									<label htmlFor="setup-userid">{t("setup.userId")}</label>
-									<input
-										id="setup-userid"
-										className="setup-input"
-										value={userId}
-										onChange={(e) => setUserId(e.target.value)}
-										onKeyDown={(e) => {
-											if (e.key === "Enter" && canAdvance()) handleNext();
-										}}
-									/>
-								</div>
-							)}
-						</>
-					)}
-
-					<p className="setup-hint">{hint}</p>
-
-					{error ? (
-						<p className="setup-error">
-							{error instanceof Error ? error.message : t("setup.errorFallback")}
-						</p>
-					) : null}
-
-					<div className="setup-actions">
-						{step > 0 ? (
-							<button
-								type="button"
-								className="setup-back-btn"
-								onClick={() => setStep((s) => s - 1)}
-							>
-								<ArrowLeft size={15} /> {t("setup.back")}
-							</button>
-						) : null}
-
-						<button
-							type="button"
-							className="setup-next-btn"
-							disabled={!canAdvance() || isPending}
-							onClick={handleNext}
-						>
-							{isPending ? t("setup.saving") : isLastStep ? t("setup.submit") : t("setup.continue")}
-							{!isPending && !isLastStep ? <ArrowRight size={15} /> : null}
-						</button>
+								>
+									<SourceIcon size={18} aria-hidden="true" />
+									{t(`setup.source.${id}`)}
+								</button>
+							))}
+						</div>
 					</div>
-				</div>
+				) : (
+					<>
+						<div className="setup-progress-meta">
+							<span className="setup-step-label">
+								{t("setup.stepOf", { step: stepNumber, total: stepCount })}
+							</span>
+							<span className="setup-step-label">
+								{showIptv ? t("setup.source.iptv") : stepTitle}
+							</span>
+						</div>
+						<div className="setup-progress-track">
+							<div className="setup-progress-fill" style={{ width: `${progress}%` }} />
+						</div>
 
-				{step === 0 ? (
-					<Link to="/settings" hash="sources" className="setup-iptv-link">
-						<Tv size={15} /> {t("setup.iptvOnly")}
-					</Link>
-				) : null}
+						{showIptv ? (
+							<div className="setup-card">
+								<h1 className="setup-step-title">{t("iptv.addSource")}</h1>
+								<p className="setup-step-subtitle">{t("iptv.sourcesCopy")}</p>
+								<IptvSourceForm onDone={finishIptv} onCancel={backToSources} />
+							</div>
+						) : (
+							<div className="setup-card">
+								<div className="setup-step-icon">
+									<Icon size={22} />
+								</div>
+
+								<h1 className="setup-step-title">{stepTitle}</h1>
+								<p className="setup-step-subtitle">{t(`setup.${stepKey}.subtitle`)}</p>
+
+								{current_step.id === "server" && (
+									<div className="setup-field">
+										<label htmlFor="setup-url">{t("setup.serverUrl")}</label>
+										<input
+											id="setup-url"
+											className="setup-input"
+											value={url}
+											onChange={(e) => setUrl(e.target.value)}
+											placeholder="http://localhost:8096"
+											autoFocus
+											onKeyDown={(e) => {
+												if (e.key === "Enter" && canAdvance()) handleNext();
+											}}
+										/>
+									</div>
+								)}
+
+								{current_step.id === "apikey" && (
+									<div className="setup-field">
+										<label htmlFor="setup-apikey">{t("setup.apiKey")}</label>
+										<input
+											id="setup-apikey"
+											className="setup-input"
+											value={apiKey}
+											onChange={(e) => setApiKey(e.target.value)}
+											autoFocus
+											onKeyDown={(e) => {
+												if (e.key === "Enter" && canAdvance()) handleNext();
+											}}
+										/>
+									</div>
+								)}
+
+								{current_step.id === "multiuser" && (
+									<div className="setup-multiuser-choice">
+										<button
+											type="button"
+											className={`setup-multiuser-btn${multiUserEnabled === true ? " selected" : ""}`}
+											onClick={() => setMultiUserEnabled(true)}
+										>
+											<Users size={18} />
+											{t("setup.multiUser.enableButton")}
+										</button>
+										<button
+											type="button"
+											className={`setup-multiuser-btn${multiUserEnabled === false ? " selected" : ""}`}
+											onClick={() => setMultiUserEnabled(false)}
+										>
+											<User size={18} />
+											{t("setup.multiUser.disableButton")}
+										</button>
+									</div>
+								)}
+
+								{current_step.id === "account" && (
+									<>
+										<div className="setup-field">
+											<label htmlFor="setup-username">{t("setup.username")}</label>
+											<input
+												id="setup-username"
+												className="setup-input"
+												value={username}
+												onChange={(e) => setUsername(e.target.value)}
+												autoFocus
+											/>
+										</div>
+										<div className="setup-field">
+											<label htmlFor="setup-password">{t("setup.password")}</label>
+											<input
+												id="setup-password"
+												type="password"
+												className="setup-input"
+												value={password}
+												onChange={(e) => setPassword(e.target.value)}
+												onKeyDown={(e) => {
+													if (signInWithPassword && e.key === "Enter" && canAdvance()) handleNext();
+												}}
+											/>
+										</div>
+										{signInWithPassword ? null : (
+											<div className="setup-field">
+												<label htmlFor="setup-userid">{t("setup.userId")}</label>
+												<input
+													id="setup-userid"
+													className="setup-input"
+													value={userId}
+													onChange={(e) => setUserId(e.target.value)}
+													onKeyDown={(e) => {
+														if (e.key === "Enter" && canAdvance()) handleNext();
+													}}
+												/>
+											</div>
+										)}
+									</>
+								)}
+
+								<p className="setup-hint">{hint}</p>
+
+								{error ? (
+									<p className="setup-error">
+										{error instanceof Error ? error.message : t("setup.errorFallback")}
+									</p>
+								) : null}
+
+								<div className="setup-actions">
+									<button
+										type="button"
+										className="setup-back-btn"
+										onClick={() => (step > 0 ? setStep(step - 1) : backToSources())}
+									>
+										<ArrowLeft size={15} /> {t("setup.back")}
+									</button>
+
+									<button
+										type="button"
+										className="setup-next-btn"
+										disabled={!canAdvance() || isPending}
+										onClick={handleNext}
+									>
+										{isPending
+											? t("setup.saving")
+											: isLastStep
+												? t("setup.submit")
+												: t("setup.continue")}
+										{!isPending && !isLastStep ? <ArrowRight size={15} /> : null}
+									</button>
+								</div>
+							</div>
+						)}
+					</>
+				)}
 			</div>
 		</div>
 	);

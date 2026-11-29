@@ -8,16 +8,19 @@ plugins {
 apply plugin: 'com.android.application'
 apply plugin: 'org.jetbrains.kotlin.android'
 
-// package.json is the single source of truth for the app version (bumped by release-please).
+// package.json provides the default Android version (bumped by release-please).
+// Play releases can override the display name and code independently.
 // versionCode = major * 1000000 + minor * 10000 + patch * 100 + build, e.g. 1.14.1 build 1 -> 1140101.
 // AURORA_BUILD_NUMBER (0-99) allows re-uploading the same version to Play with a higher code.
-def appVersionName = new JsonSlurper().parse(rootProject.file('../package.json')).version
-def appVersionParts = appVersionName.tokenize('.-')
+def packageVersion = new JsonSlurper().parse(rootProject.file('../package.json')).version
+def appVersionName = System.getenv('AURORA_ANDROID_VERSION_NAME') ?: packageVersion
+def appVersionParts = packageVersion.tokenize('.-')
 def appBuildNumber = (System.getenv('AURORA_BUILD_NUMBER') ?: '0').toInteger()
 if (appBuildNumber < 0 || appBuildNumber > 99) {
     throw new GradleException("AURORA_BUILD_NUMBER must be between 0 and 99, got ${appBuildNumber}")
 }
-def appVersionCode = appVersionParts[0].toInteger() * 1000000 + appVersionParts[1].toInteger() * 10000 + appVersionParts[2].toInteger() * 100 + appBuildNumber
+def defaultVersionCode = appVersionParts[0].toInteger() * 1000000 + appVersionParts[1].toInteger() * 10000 + appVersionParts[2].toInteger() * 100 + appBuildNumber
+def appVersionCode = (System.getenv('AURORA_ANDROID_VERSION_CODE') ?: defaultVersionCode.toString()).toInteger()
 
 // Upload key for Play App Signing. Read from android/keystore.properties (gitignored) or env vars;
 // when neither is present, release builds stay unsigned so CI and debug builds keep working.

@@ -30,7 +30,15 @@ function errorMessage(t: Translate, error: unknown) {
 
 const field = { width: "100%" } as const;
 
-function SourceForm({ source, onDone }: { source?: IptvSourceSummary; onDone: () => void }) {
+export function IptvSourceForm({
+	source,
+	onDone,
+	onCancel = onDone,
+}: {
+	source?: IptvSourceSummary;
+	onDone: () => void;
+	onCancel?: () => void;
+}) {
 	const { t } = useI18n();
 	const queryClient = useQueryClient();
 	const [kind, setKind] = useState<IptvSourceKind>(source?.kind ?? "xtream");
@@ -149,7 +157,7 @@ function SourceForm({ source, onDone }: { source?: IptvSourceSummary; onDone: ()
 				<button
 					type="button"
 					className="secondary-action"
-					onClick={onDone}
+					onClick={onCancel}
 					disabled={save.isPending}
 				>
 					{t("iptv.cancel")}
@@ -356,7 +364,7 @@ export function IptvSourcesSection() {
 					{sources.map((source) => (
 						<li key={source.id}>
 							{editing === source.id ? (
-								<SourceForm source={source} onDone={() => setEditing(null)} />
+								<IptvSourceForm source={source} onDone={() => setEditing(null)} />
 							) : (
 								<div className="iptv-source-row">
 									<Tv size={18} aria-hidden="true" />
@@ -455,7 +463,7 @@ export function IptvSourcesSection() {
 			) : null}
 
 			{editing === "new" ? (
-				<SourceForm onDone={() => setEditing(null)} />
+				<IptvSourceForm onDone={() => setEditing(null)} />
 			) : data?.enabled !== false ? (
 				<button
 					type="button"
