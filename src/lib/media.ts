@@ -1,3 +1,5 @@
+import { iptvSeriesIdOf } from "./iptv/ids";
+
 export type MediaSource = "jellyfin" | "plex" | "iptv";
 export type MediaType = "movie" | "series" | "episode" | "collection" | "channel";
 
@@ -33,6 +35,8 @@ export interface MediaItem {
 	played?: boolean;
 	isFavorite?: boolean;
 	seriesTitle?: string;
+	/** The series an episode belongs to. */
+	seriesId?: string;
 	seasonNumber?: number;
 	episodeNumber?: number;
 	streamUrl?: string;
@@ -104,4 +108,50 @@ export function isResumable(
 			((item.progress != null && item.progress > 0) ||
 				(item.playbackPositionTicks != null && item.playbackPositionTicks > 0)),
 	);
+}
+
+/**
+ * The series an episode belongs to, enough to open its details (they load
+ * the rest), or null when it isn't known. A catch-up recording is an
+ * "episode" of a channel, so it has none.
+ */
+export function parentSeriesOf(item: MediaItem): MediaItem | null {
+	if (item.type !== "episode") return null;
+	const id = item.seriesId ?? iptvSeriesIdOf(item.id);
+	if (!id) return null;
+	return {
+		id,
+		source: item.source,
+		type: "series",
+		title: item.seriesTitle ?? "",
+		genres: item.genres,
+	};
+}
+
+/** "S1 · E3", or what's known of it; null for anything but an episode. */
+export function episodeNumbering(item: Pick<MediaItem, "type" | "seasonNumber" | "episodeNumber">) {
+	if (item.type !== "episode") return null;
+	const parts = [
+		item.seasonNumber != null ? `S${item.seasonNumber}` : null,
+		item.episodeNumber != null ? `E${item.episodeNumber}` : null,
+	].filter(Boolean);
+	return parts.length ? parts.join(" · ") : null;
+}
+
+/**
+ * The episode after `episode` in a series' episode list, if it's in there.
+ * Matched by id, else by season and number (an item from another list).
+ */
+export function episodeAfter(episode: MediaItem, episodes: MediaItem[]) {
+	let index = episodes.findIndex((candidate) => candidate.id === episode.id);
+	if (index < 0 && episode.episodeNumber != null) {
+		index = episodes.findIndex(
+			(candidate) =>
+				candidate.episodeNumber === episode.episodeNumber &&
+				(candidate.seasonNumber ?? 1) === (episode.seasonNumber ?? 1),
+		);
+	}
+	if (index < 0) return null;
+	const next = episodes[index + 1];
+	return next ? { next, index } : null;
 }

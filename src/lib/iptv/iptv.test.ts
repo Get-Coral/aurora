@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { cleanTitle } from "./catalog";
-import { episodePid, iptvId, parseIptvId, splitEpisodePid, stableHash } from "./ids";
+import {
+	episodePid,
+	iptvId,
+	iptvSeriesIdOf,
+	parseIptvId,
+	splitEpisodePid,
+	stableHash,
+} from "./ids";
 import { parseIptvPlaylist } from "./m3u";
 import { type IptvBackend, iptvShelves, searchIptv } from "./service";
 import { normalizeSourceInput, summarizeSource } from "./source";
@@ -34,6 +41,13 @@ describe("IPTV ids", () => {
 		expect(() => iptvId("AB", "live", "1")).toThrow();
 		expect(stableHash("a")).toBe(stableHash("a"));
 		expect(stableHash("a")).not.toBe(stableHash("b"));
+	});
+
+	it("finds the series of an episode id", () => {
+		expect(iptvSeriesIdOf("iptv:ab12:ep:48491_1369542")).toBe("iptv:ab12:series:48491");
+		expect(iptvSeriesIdOf("iptv:ab12:arc:5_29000000_60")).toBeNull();
+		expect(iptvSeriesIdOf("iptv:ab12:series:48491")).toBeNull();
+		expect(iptvSeriesIdOf("jellyfin-id")).toBeNull();
 	});
 });
 
@@ -418,6 +432,7 @@ describe("next up", () => {
 				type: "episode",
 				title: "Second",
 				seriesTitle: "Show",
+				seriesId: "iptv:ab12:series:9",
 			}),
 		]);
 	});

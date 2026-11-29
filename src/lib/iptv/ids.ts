@@ -44,6 +44,13 @@ export function splitEpisodePid(pid: string) {
 	return index > 0 ? { series: pid.slice(0, index), episode: pid.slice(index + 1) } : null;
 }
 
+/** The id of the series an IPTV episode id belongs to, or null. */
+export function iptvSeriesIdOf(id: string | null | undefined) {
+	const parts = parseIptvId(id);
+	const episode = parts?.kind === "ep" ? splitEpisodePid(parts.pid) : null;
+	return parts && episode ? iptvId(parts.source, "series", episode.series) : null;
+}
+
 /**
  * A short, stable, non-cryptographic hash (cyrb53). Used for M3U entries that
  * have no provider id, so the same playlist line keeps the same item id.
