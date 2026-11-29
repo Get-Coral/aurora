@@ -51,6 +51,18 @@ export interface IptvSourceSummary {
 	updatedAt: number;
 }
 
+/**
+ * An account name as the settings screen shows it: enough of both ends to
+ * tell sources apart ("eddk58c8ja" → "edd•••8ja"), not enough for someone
+ * glancing at the TV to read off a login. At least a third stays hidden.
+ */
+export function maskUsername(username: string) {
+	const value = username.trim();
+	if (value.length < 4) return "•••";
+	const shown = Math.min(3, Math.floor(value.length / 3));
+	return `${value.slice(0, shown)}•••${value.slice(-shown)}`;
+}
+
 function optionalUrl(value: string | undefined) {
 	return value?.trim() ? httpUrl(value).href : undefined;
 }

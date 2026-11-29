@@ -3,7 +3,12 @@ import { ListFilter, Pencil, Plus, RefreshCw, Trash2, Tv } from "lucide-react";
 import { type FormEvent, useMemo, useState } from "react";
 import { useI18n } from "../lib/i18n";
 import type { CatalogGroup, IptvAccount } from "../lib/iptv/catalog";
-import type { IptvSourceInput, IptvSourceKind, IptvSourceSummary } from "../lib/iptv/source";
+import {
+	type IptvSourceInput,
+	type IptvSourceKind,
+	type IptvSourceSummary,
+	maskUsername,
+} from "../lib/iptv/source";
 import {
 	deleteIptvSourceRuntime,
 	fetchIptvSourceGroupsRuntime,
@@ -365,7 +370,7 @@ export function IptvSourcesSection() {
 														? t("iptv.m3u")
 														: t("iptv.direct"),
 												source.host,
-												source.username,
+												source.username ? maskUsername(source.username) : null,
 											]
 												.filter(Boolean)
 												.join(" · ")}
