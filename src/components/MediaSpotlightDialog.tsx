@@ -374,15 +374,20 @@ export function MediaSpotlightDialog({
 							</div>
 						) : null}
 
+						{/* A section, so focusing a card brings the whole card and the
+						    row's title into view. */}
 						{similar.length > 0 ? (
-							<div>
+							<section>
 								<p className="tv-detail-section-label">{t("dialog.moreLikeThis")}</p>
-								<div className="tv-detail-scroll-row">
-									{similar.slice(0, 12).map((similarItem) => (
+								<div className="tv-detail-scroll-row" data-tv-row>
+									{similar.slice(0, 12).map((similarItem, index) => (
 										<button
 											key={similarItem.id}
 											type="button"
 											className="tv-similar-card"
+											// Down from a wide control (an episode) starts the row
+											// at its first card, not the one under the middle.
+											data-tv-entry={index === 0 ? true : undefined}
 											onClick={() => onSelectSimilar?.(similarItem)}
 											onMouseEnter={() =>
 												void prefetchMediaDetails(similarItem).catch(() => undefined)
@@ -405,7 +410,7 @@ export function MediaSpotlightDialog({
 										</button>
 									))}
 								</div>
-							</div>
+							</section>
 						) : null}
 					</div>
 				</div>

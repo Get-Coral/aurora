@@ -3711,6 +3711,10 @@ html.tv-mode .hero-copy-in {
   inset: 0;
   z-index: 50;
   overflow-y: auto;
+  /* The remote scrolls this layer to the focused control ("nearest"): keep
+     it clear of the TV's overscan (~5% of the picture) with room for its
+     focus ring and a focused card's scale, instead of flush with the edge. */
+  scroll-padding-block: calc(5vh + 1.25rem);
   animation: hero-crossfade-in 300ms ease forwards;
 }
 
@@ -3781,8 +3785,13 @@ html.tv-mode .hero-copy-in {
   display: flex;
   gap: 1rem;
   overflow-x: auto;
-  padding-bottom: 0.5rem;
   scrollbar-width: none;
+  scroll-padding-inline: 2rem;
+  /* Room for a focused card's ring and scale, which the row's overflow
+     clipped (the first card lost its left edge). The margin takes the
+     padding back, so the cards stay in line with the rest of the page. */
+  padding: 1.25rem 1.5rem;
+  margin: -1.25rem -1.5rem -0.75rem;
 }
 
 .tv-detail-scroll-row::-webkit-scrollbar {
@@ -3928,26 +3937,13 @@ html.tv-mode .hero-copy-in {
   font-weight: 600;
 }
 
+/* No scroller of its own: inside the scrolling detail layer, a list that
+   scrolled too kept its bottom below the screen, so focused episodes sat on
+   the edge of the TV with their ring cut off. The layer scrolls instead. */
 .tv-episode-list {
   display: flex;
   flex-direction: column;
   gap: 0.375rem;
-  max-height: 60vh;
-  overflow-y: auto;
-  padding-right: 0.5rem;
-}
-
-.tv-episode-list::-webkit-scrollbar {
-  width: 4px;
-}
-
-.tv-episode-list::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.tv-episode-list::-webkit-scrollbar-thumb {
-  background: rgba(255,255,255,0.15);
-  border-radius: 2px;
 }
 
 .tv-episode-row {

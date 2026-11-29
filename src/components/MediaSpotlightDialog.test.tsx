@@ -19,7 +19,7 @@ const film: MediaItem = {
 vi.mock("../lib/runtime-functions", () => ({
 	fetchItemDetailsRuntime: vi.fn(async () => ({
 		item: { ...film, cast: [], studios: [], tags: [] },
-		similar: [],
+		similar: [{ ...film, id: "film-2", title: "Other Film" }],
 	})),
 	fetchSeriesDetailsRuntime: vi.fn(),
 	markPlayedRuntime: vi.fn(),
@@ -69,5 +69,16 @@ describe("MediaSpotlightDialog", () => {
 			expect(document.activeElement?.classList.contains("primary-action")).toBe(true);
 		});
 		expect(view.container.ownerDocument.querySelector(".tv-detail-shell")).not.toBeNull();
+	});
+
+	it("puts More like this in a row of its own on a TV", async () => {
+		localStorage.setItem("aurora-tv-mode", "1");
+		document.documentElement.classList.add("tv-mode");
+		const view = render(dialog(true));
+		const card = await view.findByRole("button", { name: /Other Film/ });
+		// A remote row inside a section: focusing a card scrolls the whole
+		// section, title and card, into view.
+		expect(card.closest("[data-tv-row]")?.closest("section")).not.toBeNull();
+		expect(card.hasAttribute("data-tv-entry")).toBe(true);
 	});
 });
