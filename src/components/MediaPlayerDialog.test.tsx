@@ -230,6 +230,14 @@ describe("MediaPlayerDialog progress bar", () => {
 	});
 });
 
+describe("MediaPlayerDialog controls", () => {
+	it("offers Mute and Fullscreen outside TV mode", async () => {
+		const { view } = await renderPlayer();
+		expect(view.getByRole("button", { name: /^(mute|unmute)$/i })).toBeTruthy();
+		expect(view.getByRole("button", { name: /fullscreen/i })).toBeTruthy();
+	});
+});
+
 describe("MediaPlayerDialog while the stream loads", () => {
 	it("gives the video a transparent poster, so Android's placeholder can't cover the artwork", async () => {
 		const { video } = await renderPlayer();
@@ -323,6 +331,16 @@ describe("MediaPlayerDialog with a TV remote", () => {
 		fireEvent.keyDown(window, { key: "ArrowUp" });
 		expect(document.activeElement).toBe(play);
 		expect(media.assignments).toEqual([]);
+	});
+
+	it("leaves out Mute and Fullscreen, which the remote and the app already cover", async () => {
+		const { view } = await renderPlayer();
+		expect(view.queryByRole("button", { name: /^(mute|unmute)$/i })).toBeNull();
+		expect(view.queryByRole("button", { name: /fullscreen/i })).toBeNull();
+		// Play stays the control the remote lands on.
+		expect(
+			view.getByRole("button", { name: /^(pause|play)$/i }).hasAttribute("data-tv-autofocus"),
+		).toBe(true);
 	});
 
 	it("seeks with Left and Right while nothing in the controls has focus", async () => {
