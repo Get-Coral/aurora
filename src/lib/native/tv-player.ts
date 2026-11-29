@@ -43,6 +43,8 @@ export interface TvPlayerRequest {
 	fallbackUrl?: string;
 	/** Shown while the stream loads, until the film's first frame. */
 	artworkUrl?: string;
+	/** A live channel: starts at the live edge, no time bar or skips. */
+	live?: boolean;
 }
 
 export interface TvPlayerResult {
@@ -77,6 +79,7 @@ interface AuroraPlayerPlugin {
 		fallbackUrl: string;
 		userAgent: string;
 		artworkUrl: string;
+		live: boolean;
 	}): Promise<NativeTvPlayerResult>;
 }
 
@@ -88,7 +91,8 @@ export interface TvPlayerCandidate {
 
 /**
  * Films and episodes only: live channels play well in the WebView (hls.js,
- * mpegts.js), and the channel list and zapping live there.
+ * mpegts.js), and the channel list and zapping live there. A channel whose
+ * only audio is Dolby moves here once the web player finds that out.
  */
 export function shouldUseTvPlayer(session: TvPlayerCandidate) {
 	return !session.live && session.format === "file";
@@ -156,6 +160,7 @@ export async function playInTvPlayer(request: TvPlayerRequest): Promise<TvPlayer
 		// player introduces itself the way the WebView does.
 		userAgent: navigator.userAgent,
 		artworkUrl: nativeArtworkUrl(request.artworkUrl) ?? "",
+		live: request.live === true,
 	});
 	return toTvPlayerResult(native);
 }

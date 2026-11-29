@@ -54,6 +54,10 @@ import kotlin.math.max
  * It looks like the web player in TV mode (layout/aurora_tv_player_controls.xml), with the labels
  * the web app hands over in its own language. Started by [AuroraPlayerPlugin]; the result carries
  * where the viewer got to, which the web player reports to the IPTV store.
+ *
+ * Live channels come here too when their only audio is Dolby, which the WebView can't decode. Those
+ * start at the live edge, without the time bar and skips, and close when the viewer leaves the app
+ * (a paused live stream would only keep the provider's connection busy).
  */
 @OptIn(UnstableApi::class)
 class TvPlayerActivity : AppCompatActivity() {
@@ -75,6 +79,7 @@ class TvPlayerActivity : AppCompatActivity() {
     const val EXTRA_ENDED = "dev.getcoral.aurora.player.ENDED"
     const val EXTRA_ERROR = "dev.getcoral.aurora.player.ERROR"
     const val EXTRA_ARTWORK_URL = "dev.getcoral.aurora.player.ARTWORK_URL"
+    const val EXTRA_LIVE = "dev.getcoral.aurora.player.LIVE"
 
     private const val ARTWORK_FADE_MS = 400L
 
@@ -115,6 +120,7 @@ class TvPlayerActivity : AppCompatActivity() {
   private val fallbackUrl by lazy { intent.getStringExtra(EXTRA_FALLBACK_URL).orEmpty() }
   private val userAgent by lazy { intent.getStringExtra(EXTRA_USER_AGENT).orEmpty() }
   private val artworkUrl by lazy { intent.getStringExtra(EXTRA_ARTWORK_URL).orEmpty() }
+  private val live by lazy { intent.getBooleanExtra(EXTRA_LIVE, false) }
   private val labels by lazy { Labels(intent.getBundleExtra(EXTRA_LABELS)) }
   private val displayLocale by lazy {
     intent.getStringExtra(EXTRA_LOCALE)?.takeIf { it.isNotBlank() }?.let(Locale::forLanguageTag)
@@ -240,6 +246,18 @@ class TvPlayerActivity : AppCompatActivity() {
           setOnClickListener { togglePicker(Picker.SUBTITLES) }
         }
     timeView = findViewById(R.id.aurora_time)
+    if (live) {
+      // Nothing to seek in a live channel: no time bar, time or skips.
+      for (id in
+          listOf(
+              androidx.media3.ui.R.id.exo_progress,
+              R.id.aurora_time,
+              R.id.aurora_skip_back,
+              R.id.aurora_skip_forward,
+          )) {
+        findViewById<View>(id)?.visibility = View.GONE
+      }
+    }
 
     val controller = playerView.findViewById<PlayerControlView>(androidx.media3.ui.R.id.exo_controller)
     controller?.setProgressUpdateListener { position, _ -> showTime(position) }
@@ -301,7 +319,9 @@ class TvPlayerActivity : AppCompatActivity() {
             .build()
     player.addListener(listener)
     playerView.player = player
-    player.setMediaItem(mediaItem(url, format), max(0L, startPositionMs))
+    // A live stream starts at its live edge; a position would start it at the oldest segment.
+    if (live) player.setMediaItem(mediaItem(url, format))
+    else player.setMediaItem(mediaItem(url, format), max(0L, startPositionMs))
     player.prepare()
     player.playWhenReady = true
     playerView.requestFocus()
@@ -381,10 +401,16 @@ class TvPlayerActivity : AppCompatActivity() {
         override fun onPlayerError(error: PlaybackException) {
           Log.e(TAG, "Playback failed", error)
           val player = player ?: return
+          if (live && error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+            player.seekToDefaultPosition()
+            player.prepare()
+            return
+          }
           if (!usingFallback && fallbackUrl.isNotBlank()) {
             usingFallback = true
             val position = player.currentPosition
-            player.setMediaItem(mediaItem(fallbackUrl, ""), position)
+            if (live) player.setMediaItem(mediaItem(fallbackUrl, ""))
+            else player.setMediaItem(mediaItem(fallbackUrl, ""), position)
             player.prepare()
             player.play()
             return
@@ -394,6 +420,7 @@ class TvPlayerActivity : AppCompatActivity() {
       }
 
   private fun skip(deltaMs: Long) {
+    if (live) return
     val player = player ?: return
     if (deltaMs < 0) player.seekBack() else player.seekForward()
     showTime(player.currentPosition)
@@ -579,8 +606,9 @@ class TvPlayerActivity : AppCompatActivity() {
 
   override fun onStop() {
     super.onStop()
-    // Home or another app: pause here, the viewer comes back to the same spot.
-    player?.pause()
+    // Home or another app: pause here, the viewer comes back to the same spot. A live channel
+    // closes instead, so it doesn't hold the provider's only connection in the background.
+    if (live && !isChangingConfigurations) finishWithResult(ended = false) else player?.pause()
   }
 
   // ---- Leaving ----
