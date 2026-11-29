@@ -20,6 +20,17 @@ interface MediaCardProps {
 	compact?: boolean;
 }
 
+/** Up to two initials for a channel without a logo: "SKY SPORTS ACTION" → "SS". */
+function monogram(title: string) {
+	const initials = title
+		.split(/\s+/)
+		.map((word) => word.match(/[\p{L}\p{N}]/u)?.[0] ?? "")
+		.filter(Boolean)
+		.slice(0, 2)
+		.join("");
+	return (initials || title.slice(0, 1)).toUpperCase();
+}
+
 export function MediaCard({
 	item,
 	onClick,
@@ -43,6 +54,11 @@ export function MediaCard({
 	const showHoverActions = !tvMode;
 	const showPlayHint = !tvMode || (!compact && variant !== "poster");
 	const showTopline = !tvMode || variant !== "poster";
+	const hasArtwork = Boolean(item.backdropUrl ?? item.posterUrl) && !imageFailed;
+	// Without artwork a film or series shows its title large in the artwork's
+	// place, so the line below doesn't repeat it. (An episode's stand-in names
+	// its series; the episode title stays below.)
+	const titleInArtwork = !hasArtwork && !channel && item.type !== "episode";
 	// A programme from the guide (search results) shows itself, on its channel.
 	const airing = item.airing;
 	const onNow = airing ?? item.epg?.now;
@@ -77,9 +93,16 @@ export function MediaCard({
 			}}
 			data-tv-focusable="true"
 		>
-			{(item.backdropUrl ?? item.posterUrl) && !imageFailed ? (
+			{hasArtwork ? (
 				<img
 					onError={() => setImageFailed(true)}
+					onLoad={(event) => {
+						// Some providers answer a missing poster with a 1×1 pixel
+						// image; that is no artwork either. (Channel logos can be SVGs
+						// without a size of their own, so they are left alone.)
+						const image = event.currentTarget;
+						if (!channel && image.naturalWidth < 8 && image.naturalHeight < 8) setImageFailed(true);
+					}}
 					referrerPolicy="no-referrer"
 					src={
 						variant === "poster"
@@ -89,9 +112,19 @@ export function MediaCard({
 					alt={item.title}
 					loading={priority ? "eager" : "lazy"}
 				/>
+			) : channel ? (
+				// In the logo's place, above the name, never over it.
+				<div className="media-card-fallback media-card-fallback-channel" aria-hidden="true">
+					<span>{monogram(item.title)}</span>
+				</div>
 			) : (
-				<div className="media-card-fallback">
-					<span>{item.title.slice(0, 1)}</span>
+				// A title without artwork gets a poster of its own: its name on
+				// the app's gradient, where the artwork would be.
+				<div
+					className="media-card-fallback media-card-fallback-title"
+					aria-hidden={!titleInArtwork}
+				>
+					<span>{titleInArtwork ? item.title : (item.seriesTitle ?? item.title)}</span>
 				</div>
 			)}
 
@@ -202,7 +235,9 @@ export function MediaCard({
 
 			<div className="card-body">
 				<div className="card-copy">
-					<p className="card-title">{airing ? airing.title : item.title}</p>
+					{titleInArtwork ? null : (
+						<p className="card-title">{airing ? airing.title : item.title}</p>
+					)}
 					<p className="card-subtitle">
 						{channel
 							? airing
