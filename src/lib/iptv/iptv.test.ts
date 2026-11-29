@@ -10,7 +10,7 @@ import {
 } from "./ids";
 import { parseIptvPlaylist } from "./m3u";
 import { type IptvBackend, iptvShelves, searchIptv } from "./service";
-import { normalizeSourceInput, summarizeSource } from "./source";
+import { maskUsername, normalizeSourceInput, summarizeSource } from "./source";
 import { resolveStream } from "./streams";
 import { tmdbArtwork, xtreamFromPlaylist } from "./urls";
 import { createXmltvReader, parseXmltvTime } from "./xmltv";
@@ -66,6 +66,14 @@ describe("sources", () => {
 		expect(() =>
 			normalizeSourceInput({ kind: "m3u", url: "http://user:pw@provider.example/a.m3u" }),
 		).toThrow();
+	});
+
+	it("masks the account name it shows", () => {
+		expect(maskUsername("eddk58c8ja")).toBe("edd•••8ja");
+		expect(maskUsername("demo12")).toBe("de•••12");
+		expect(maskUsername("demo")).toBe("d•••o");
+		expect(maskUsername("abc")).toBe("•••");
+		expect(maskUsername("")).toBe("•••");
 	});
 
 	it("cleans provider titles", () => {

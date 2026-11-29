@@ -3,7 +3,12 @@ import { ListFilter, Pencil, Plus, RefreshCw, Trash2, Tv } from "lucide-react";
 import { type FormEvent, useMemo, useState } from "react";
 import { useI18n } from "../lib/i18n";
 import type { CatalogGroup, IptvAccount } from "../lib/iptv/catalog";
-import type { IptvSourceInput, IptvSourceKind, IptvSourceSummary } from "../lib/iptv/source";
+import {
+	type IptvSourceInput,
+	type IptvSourceKind,
+	type IptvSourceSummary,
+	maskUsername,
+} from "../lib/iptv/source";
 import {
 	deleteIptvSourceRuntime,
 	fetchIptvSourceGroupsRuntime,
@@ -337,7 +342,7 @@ export function IptvSourcesSection() {
 	return (
 		<section id="sources" className="overview-card" style={{ padding: "2rem", gap: "1.25rem" }}>
 			<div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
-				<p className="eyebrow">{t("iptv.sourcesSection")}</p>
+				<h2 className="eyebrow">{t("iptv.sourcesSection")}</h2>
 				<p style={{ margin: 0, color: "var(--ink-muted)", fontSize: "0.9rem", lineHeight: 1.6 }}>
 					{t("iptv.sourcesCopy")}
 				</p>
@@ -365,7 +370,7 @@ export function IptvSourcesSection() {
 														? t("iptv.m3u")
 														: t("iptv.direct"),
 												source.host,
-												source.username,
+												source.username ? maskUsername(source.username) : null,
 											]
 												.filter(Boolean)
 												.join(" · ")}

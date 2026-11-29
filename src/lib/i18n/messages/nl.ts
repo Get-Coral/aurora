@@ -268,6 +268,11 @@ export const nlMessages: MessageDictionary = {
 	"settings.jellyfinSection": "Jellyfin-verbinding",
 	"settings.jellyfinCopy":
 		"Werk je Jellyfin-servergegevens bij. Laat API-sleutel of wachtwoord leeg om de huidige waarden te behouden.",
+	"settings.jellyfinConnectCopy":
+		"Aurora werkt ook met alleen IPTV. Koppel een Jellyfin-server om je eigen films en series toe te voegen.",
+	"settings.connectJellyfin": "Jellyfin koppelen",
+	"settings.setupOpenSubtitles": "OpenSubtitles instellen",
+	"settings.cancel": "Annuleren",
 	"settings.appearanceSection": "Weergave",
 	"settings.language": "Taal",
 	"settings.tvMode": "TV-modus",

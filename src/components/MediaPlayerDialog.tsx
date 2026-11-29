@@ -2881,14 +2881,19 @@ export function MediaPlayerDialog({
 											</button>
 										</>
 									) : null}
-									<button
-										type="button"
-										className="icon-button"
-										onClick={toggleMute}
-										aria-label={isMuted ? "Unmute" : "Mute"}
-									>
-										{isMuted ? <VolumeX size={20} /> : <Volume2 size={20} />}
-									</button>
+									{/* On a TV the remote sets the volume and the app already
+									    fills the screen: Mute and Fullscreen would only be extra
+									    stops for the remote there. */}
+									{!tvMode ? (
+										<button
+											type="button"
+											className="icon-button"
+											onClick={toggleMute}
+											aria-label={isMuted ? "Unmute" : "Mute"}
+										>
+											{isMuted ? <VolumeX size={20} /> : <Volume2 size={20} />}
+										</button>
+									) : null}
 									{!isLive ? (
 										<span className="player-time">
 											{formatTime(displayTime)} / {formatTime(duration)}
@@ -3151,14 +3156,16 @@ export function MediaPlayerDialog({
 											<PictureInPicture2 size={20} />
 										</button>
 									) : null}
-									<button
-										type="button"
-										className="icon-button"
-										onClick={() => void toggleFullscreen()}
-										aria-label={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
-									>
-										{isFullscreen ? <Minimize size={20} /> : <Maximize size={20} />}
-									</button>
+									{!tvMode ? (
+										<button
+											type="button"
+											className="icon-button"
+											onClick={() => void toggleFullscreen()}
+											aria-label={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
+										>
+											{isFullscreen ? <Minimize size={20} /> : <Maximize size={20} />}
+										</button>
+									) : null}
 								</div>
 							</div>
 						</div>
