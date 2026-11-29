@@ -123,12 +123,13 @@ describe("Left/Right at the end of a row", () => {
 		button("next row", rect(600, 420, 120, 180));
 		more.focus();
 
+		// Handled, so Android's WebView doesn't move focus by its own rules.
 		const right = press("ArrowRight");
-		expect(right.defaultPrevented).toBe(false);
+		expect(right.defaultPrevented).toBe(true);
 		expect(document.activeElement).toBe(more);
 
 		cards[0].focus();
-		expect(press("ArrowLeft").defaultPrevented).toBe(false);
+		expect(press("ArrowLeft").defaultPrevented).toBe(true);
 		expect(document.activeElement).toBe(cards[0]);
 	});
 
@@ -145,7 +146,7 @@ describe("Left/Right at the end of a row", () => {
 		button("channel", rect(40, 260, 200, 120));
 		favourites.focus();
 
-		expect(press("ArrowRight").defaultPrevented).toBe(false);
+		expect(press("ArrowRight").defaultPrevented).toBe(true);
 		expect(document.activeElement).toBe(favourites);
 		press("ArrowLeft");
 		expect(document.activeElement).toBe(search);
@@ -292,8 +293,8 @@ describe("moveTvFocus", () => {
 		const submit = button("Sign in", rect(0, 80, 300, 40));
 		input.focus();
 
-		// Left/Right stay in the field for the caret; Down leaves it.
-		expect(press("ArrowRight").defaultPrevented).toBe(false);
+		// Left/Right stay in the field; Down leaves it.
+		press("ArrowRight");
 		expect(document.activeElement).toBe(input);
 		press("ArrowDown");
 		expect(document.activeElement).toBe(submit);
@@ -737,5 +738,33 @@ describe("on-screen keyboard", () => {
 		const plain = field(rect(0, 100, 300, 50));
 		plain.focus();
 		expect(plain.readOnly).toBe(false);
+	});
+});
+
+describe("keys with nowhere to go", () => {
+	it("scrolls a long page instead of letting the WebView move focus", () => {
+		const scrollBy = vi.fn();
+		const original = window.scrollBy;
+		window.scrollBy = scrollBy as typeof window.scrollBy;
+		try {
+			const only = button("Only", rect(40, 100, 200, 40));
+			only.focus();
+			const down = press("ArrowDown");
+			expect(down.defaultPrevented).toBe(true);
+			expect(document.activeElement).toBe(only);
+			expect(scrollBy).toHaveBeenCalledWith(expect.objectContaining({ top: expect.any(Number) }));
+		} finally {
+			window.scrollBy = original;
+		}
+	});
+});
+
+describe("a page without a main control", () => {
+	it("starts on its own first control, not on the header's search button", async () => {
+		const element = header({ tucked: false });
+		button("Open search", rect(798, 28, 40, 40), element);
+		const language = button("Language", rect(164, 255, 150, 30), section());
+		await nextFrame();
+		expect(document.activeElement).toBe(language);
 	});
 });

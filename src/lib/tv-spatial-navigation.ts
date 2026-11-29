@@ -187,9 +187,16 @@ function getInitialTarget(scope: HTMLElement | null) {
 		candidates.find((element) => element.matches('[aria-current="page"]'));
 	if (main) return main;
 
-	return candidates
-		.map((element) => ({ element, rect: element.getBoundingClientRect() }))
-		.sort((a, b) => a.rect.top - b.rect.top || a.rect.left - b.rect.left)[0]?.element;
+	// A page with neither (Settings, a "See all" grid) starts on its own first
+	// control, not on the search button at the top of the header.
+	const byPosition = candidates.map((element) => ({
+		element,
+		rect: element.getBoundingClientRect(),
+	}));
+	return (
+		firstInReadingOrder(byPosition.filter(({ element }) => !element.closest(CHROME_SELECTOR))) ??
+		firstInReadingOrder(byPosition)
+	);
 }
 
 /**
@@ -375,6 +382,22 @@ function getPageEntry(scored: Scored[], headerBottom: number) {
 }
 
 /** The top-most element, then the left-most among those on its line. */
+/** Scrolls the layer (or the page) a step when focus has nowhere to go. */
+function scrollAlong(direction: "up" | "down", scope: HTMLElement | null) {
+	const step = Math.round(window.innerHeight * 0.4) * (direction === "down" ? 1 : -1);
+	let scroller: Element | null =
+		document.activeElement instanceof HTMLElement ? document.activeElement : scope;
+	while (scroller && scroller !== document.body) {
+		const style = window.getComputedStyle(scroller);
+		if (/(auto|scroll)/.test(style.overflowY) && scroller.scrollHeight > scroller.clientHeight)
+			break;
+		scroller = scroller.parentElement;
+	}
+	if (scroller && scroller !== document.body)
+		scroller.scrollBy?.({ top: step, behavior: "smooth" });
+	else window.scrollBy?.({ top: step, behavior: "smooth" });
+}
+
 function firstInReadingOrder(entries: { element: HTMLElement; rect: DOMRect }[]) {
 	let top: { element: HTMLElement; rect: DOMRect } | undefined;
 	for (const entry of entries) if (!top || entry.rect.top < top.rect.top) top = entry;
@@ -531,7 +554,13 @@ export function installTvSpatialNavigation() {
 		const scope = getActiveTvScope();
 		if (scope?.dataset.tvArrows === "manual") return;
 
-		if (moveTvFocus(direction, scope)) event.preventDefault();
+		// The key is ours either way. Left unhandled, Android's WebView moves
+		// focus by its own rules: from the end of a row up into the header.
+		event.preventDefault();
+		if (moveTvFocus(direction, scope)) return;
+		// Nothing more that way: Up and Down still reveal the rest of a long
+		// page or dialog (text, a list's end), as the WebView did.
+		if (direction === "up" || direction === "down") scrollAlong(direction, scope);
 	}
 
 	// Focus follows the layers: into a dialog when it opens, back to where it
