@@ -6990,6 +6990,13 @@ html.tv-mode .player-autoplay-cancel {
   list-style: none;
 }
 
+/* The remote's focus ring sits outside a programme's Watch back button; at
+   the list's top or bottom edge the list's own scrolling cut it off. */
+html.tv-mode .channel-schedule ol {
+  padding-block: 0.75rem;
+  scroll-padding-block: 0.75rem;
+}
+
 .channel-schedule-day {
   position: sticky;
   top: 0;
