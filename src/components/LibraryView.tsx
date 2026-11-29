@@ -4,7 +4,7 @@ import { ArrowDown, ArrowLeft, ArrowUp, SlidersHorizontal, X } from "lucide-reac
 import { useEffect, useRef, useState } from "react";
 import { CURATED_MOVIE_GENRES } from "../lib/genres";
 import { useI18n } from "../lib/i18n";
-import type { MediaItem } from "../lib/media";
+import type { MediaItem, MediaType } from "../lib/media";
 import { fetchLibraryRuntime } from "../lib/runtime-functions";
 import { useTvMode } from "../lib/tv-mode";
 import { MediaCard } from "./MediaCard";
@@ -45,6 +45,18 @@ function cardVariant(index: number): "feature" | "poster" | "standard" {
 	if (i === 1 || i === 4) return "poster";
 	return "standard";
 }
+
+/**
+ * My List in sections, one per kind, each its own grid: wide channel tiles
+ * and posters in one grid left gaps and odd rows.
+ */
+const MY_LIST_SECTIONS: { kind: string; types: MediaType[] }[] = [
+	{ kind: "channels", types: ["channel"] },
+	{ kind: "movies", types: ["movie"] },
+	{ kind: "series", types: ["series"] },
+	{ kind: "episodes", types: ["episode"] },
+	{ kind: "collections", types: ["collection"] },
+];
 
 const SORT_OPTIONS: { value: LibrarySort; label: string }[] = [
 	{ value: "DateCreated", label: "Recently added" },
@@ -132,6 +144,13 @@ export function LibraryView({
 	const resolvedItems =
 		mode === "my-list" ? (customItems ?? []) : (data?.pages.flatMap((p) => p.items) ?? []);
 	const resolvedTotal = mode === "my-list" ? resolvedItems.length : (data?.pages[0]?.total ?? 0);
+	const myListSections =
+		mode === "my-list"
+			? MY_LIST_SECTIONS.map(({ kind, types }) => ({
+					kind,
+					items: resolvedItems.filter((item) => types.includes(item.type)),
+				})).filter((section) => section.items.length > 0)
+			: [];
 
 	useEffect(() => {
 		const el = sentinelRef.current;
@@ -458,44 +477,79 @@ export function LibraryView({
 				</div>
 			) : null}
 
-			<div className="page-wrap library-grid">
-				{mode === "library" && isLoading
-					? LIBRARY_SKELETON_KEYS.map((skeletonKey, index) => (
+			{mode === "my-list" ? (
+				myListSections.length ? (
+					myListSections.map((section) => (
+						<section key={section.kind} className="page-wrap my-list-section">
+							<div className="search-section-title">
+								<h2>{t(`myList.section.${section.kind}`)}</h2>
+							</div>
 							<div
-								key={skeletonKey}
-								className={`media-card media-card-skeleton media-card-${cardVariant(index)}`}
-								aria-hidden="true"
-							/>
-						))
-					: resolvedItems.map((item, index) => (
-							<MediaCard
-								key={item.id}
-								item={item}
-								priority={index < 8}
-								// An even poster grid on a TV, where the remote walks it.
-								variant={tvMode ? "poster" : cardVariant(index)}
-								onClick={() => setSelectedItem(item)}
-								onPlay={playMedia}
-								onToggleFavorite={handleToggleFavorite}
-							/>
-						))}
-				{mode === "library" && resolvedItems.length === 0 && !isLoading && !isFetchingNextPage ? (
-					<div className="library-empty">
-						<p className="eyebrow">{t("section.readyWhenYouAre")}</p>
-						<h3>{t("library.noResults")}</h3>
-						{activeFilterCount > 0 ? (
-							<button
-								type="button"
-								className="filter-clear"
-								onClick={clearFilters}
-								data-tv-focusable="true"
+								className={`library-grid ${section.kind === "channels" ? "iptv-channel-grid" : "iptv-poster-grid"}`}
 							>
-								<X size={13} /> {t("library.clearFilters")}
-							</button>
-						) : null}
+								{section.items.map((item, index) => (
+									<MediaCard
+										key={item.id}
+										item={item}
+										priority={index < 8}
+										variant={section.kind === "channels" ? "standard" : "poster"}
+										compact={section.kind === "channels"}
+										onClick={() => setSelectedItem(item)}
+										onPlay={(target) => playMedia(target, section.items)}
+										onToggleFavorite={handleToggleFavorite}
+									/>
+								))}
+							</div>
+						</section>
+					))
+				) : (
+					<div className="page-wrap">
+						<div className="library-empty">
+							<p className="eyebrow">{t("section.readyWhenYouAre")}</p>
+							<h3>{t("section.emptyTitle")}</h3>
+						</div>
 					</div>
-				) : null}
-			</div>
+				)
+			) : (
+				<div className="page-wrap library-grid">
+					{mode === "library" && isLoading
+						? LIBRARY_SKELETON_KEYS.map((skeletonKey, index) => (
+								<div
+									key={skeletonKey}
+									className={`media-card media-card-skeleton media-card-${cardVariant(index)}`}
+									aria-hidden="true"
+								/>
+							))
+						: resolvedItems.map((item, index) => (
+								<MediaCard
+									key={item.id}
+									item={item}
+									priority={index < 8}
+									// An even poster grid on a TV, where the remote walks it.
+									variant={tvMode ? "poster" : cardVariant(index)}
+									onClick={() => setSelectedItem(item)}
+									onPlay={playMedia}
+									onToggleFavorite={handleToggleFavorite}
+								/>
+							))}
+					{mode === "library" && resolvedItems.length === 0 && !isLoading && !isFetchingNextPage ? (
+						<div className="library-empty">
+							<p className="eyebrow">{t("section.readyWhenYouAre")}</p>
+							<h3>{t("library.noResults")}</h3>
+							{activeFilterCount > 0 ? (
+								<button
+									type="button"
+									className="filter-clear"
+									onClick={clearFilters}
+									data-tv-focusable="true"
+								>
+									<X size={13} /> {t("library.clearFilters")}
+								</button>
+							) : null}
+						</div>
+					) : null}
+				</div>
+			)}
 
 			<div ref={sentinelRef} />
 

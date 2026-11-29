@@ -8009,3 +8009,39 @@ html.tv-mode .media-card-poster .media-card-fallback-title span {
   -webkit-line-clamp: 5;
   font-size: 1rem;
 }
+
+/* Channels among other titles (search results) on a TV: their name on one
+   line, so it stays clear of the Live badge on top of a short tile. */
+html.tv-mode .library-grid:not(.iptv-channel-grid) .media-card-channel .card-copy {
+  min-height: 0;
+}
+
+html.tv-mode .library-grid:not(.iptv-channel-grid) .media-card-channel .card-title {
+  display: block;
+  overflow: hidden;
+  font-size: 0.85rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* My List: a section per kind (channels, films, series), each with its own
+   grid, like the sections of the search results. */
+.my-list-section {
+  margin-top: 2rem;
+}
+
+.my-list-section .library-grid {
+  margin-top: 1rem;
+}
+
+html.tv-mode .my-list-section {
+  margin-top: 1.4rem;
+}
+
+html.tv-mode .my-list-section .search-section-title h2 {
+  font-size: 1.25rem;
+}
+
+html.tv-mode .my-list-section .library-grid {
+  margin-top: 0.6rem;
+}
