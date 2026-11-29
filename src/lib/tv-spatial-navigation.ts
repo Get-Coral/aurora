@@ -141,6 +141,16 @@ export function getDirectionalScore(
 	return (overlap > 0 ? 0 : 1_000_000) + Math.max(0, gap) * 10 + offAxis;
 }
 
+/** Focuses `element` the way the remote does, scrolling it (and its row) into view. */
+export function focusTvElement(element: HTMLElement) {
+	focusElement(element);
+}
+
+/** Whether `element` sits in the app's header (`data-tv-header`). */
+export function isInTvHeader(element: Element) {
+	return element.closest(HEADER_SELECTOR) != null;
+}
+
 function focusElement(element: HTMLElement) {
 	element.focus({ preventScroll: true });
 	// "nearest" keeps the page still when the element is already on screen and
