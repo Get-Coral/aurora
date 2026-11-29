@@ -11,6 +11,9 @@
  *   it closes, focus returns to where it was before.
  * - A layer with `data-tv-arrows="manual"` (the player) handles the arrow
  *   keys itself; it can call `moveTvFocus` for its own controls.
+ * - Left/Right stay on their line: they don't leave a `data-tv-row` or reach
+ *   something well above or below, and never go up into the header
+ *   (`data-tv-header`). At the end of a row the key does nothing.
  */
 
 export type TvDirection = "left" | "right" | "up" | "down";
@@ -76,6 +79,9 @@ export function getTvFocusCandidates(scope: ParentNode = document): HTMLElement[
  * axis) always beat ones that don't, so Right moves along a row of cards
  * instead of jumping to a nearer card in the row below. Among those, the edge
  * gap counts most and the off-axis distance breaks ties.
+ *
+ * Left/Right don't reach something that is off the line by more than half
+ * the current element's height: at the end of a row the key does nothing.
  */
 export function getDirectionalScore(
 	currentRect: DOMRect,
@@ -108,6 +114,8 @@ export function getDirectionalScore(
 			Math.max(currentRect.top, candidateRect.top)
 		: Math.min(currentRect.right, candidateRect.right) -
 			Math.max(currentRect.left, candidateRect.left);
+	if (horizontal && overlap <= 0 && -overlap > currentRect.height / 2) return null;
+
 	const offAxis = horizontal ? Math.abs(deltaY) : Math.abs(deltaX);
 
 	return (overlap > 0 ? 0 : 1_000_000) + Math.max(0, gap) * 10 + offAxis;
@@ -177,15 +185,27 @@ export function moveTvFocus(
 	}
 
 	const currentRect = active.getBoundingClientRect();
+	const horizontal = direction === "left" || direction === "right";
+	const row = active.closest(ROW_SELECTOR);
 	let best: HTMLElement | null = null;
 	let bestScore = Number.POSITIVE_INFINITY;
 	for (const candidate of candidates) {
 		if (candidate === active) continue;
-		let score = getDirectionalScore(currentRect, candidate.getBoundingClientRect(), direction);
+		const rect = candidate.getBoundingClientRect();
+		let score = getDirectionalScore(currentRect, rect, direction);
+		if (score == null) continue;
+		if (horizontal) {
+			// Left/Right never go up into the header from the page, and don't
+			// leave a row for something beside it that isn't on its line: at
+			// the end of a row the key does nothing.
+			const chrome: Element | null = candidate.closest(CHROME_SELECTOR);
+			if (chrome && !chrome.contains(active)) continue;
+			if (row && !row.contains(candidate) && !overlapsVertically(currentRect, rect)) continue;
+		}
 		// A last-resort area (the tucked-away header) is only a stop when
 		// nothing else lies in that direction.
-		if (score != null && candidate.closest(LAST_RESORT_SELECTOR)) score += LAST_RESORT_PENALTY;
-		if (score != null && score < bestScore) {
+		if (candidate.closest(LAST_RESORT_SELECTOR)) score += LAST_RESORT_PENALTY;
+		if (score < bestScore) {
 			bestScore = score;
 			best = candidate;
 		}
@@ -196,8 +216,16 @@ export function moveTvFocus(
 	return true;
 }
 
+function overlapsVertically(a: DOMRect, b: DOMRect) {
+	return Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top);
+}
+
 const ROW_SELECTOR = "[data-tv-row]";
 const LAST_RESORT_SELECTOR = "[data-tv-last-resort]";
+/** The app's header: Down from it goes to the page's main control. */
+const HEADER_SELECTOR = "[data-tv-header]";
+/** The header and other last-resort areas: Left/Right never move into them. */
+const CHROME_SELECTOR = `${HEADER_SELECTOR}, ${LAST_RESORT_SELECTOR}`;
 const LAST_RESORT_PENALTY = 100_000_000;
 /** The last focused element of each row, for coming back to it. */
 const lastFocusedInRow = new WeakMap<Element, HTMLElement>();

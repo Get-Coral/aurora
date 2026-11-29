@@ -70,6 +70,79 @@ describe("getDirectionalScore", () => {
 		expect(nextRowNear).not.toBeNull();
 		expect(sameRowFar!).toBeLessThan(nextRowNear!);
 	});
+
+	it("doesn't go sideways to something well above or below the line", () => {
+		// More than half the current element's height off the line.
+		expect(getDirectionalScore(current, rect(400, -200, 100, 100), "right")).toBeNull();
+		expect(getDirectionalScore(current, rect(-400, 160, 100, 100), "left")).toBeNull();
+	});
+});
+
+describe("Left/Right at the end of a row", () => {
+	function header({ tucked }: { tucked: boolean }) {
+		const element = document.createElement("header");
+		element.dataset.tvHeader = "";
+		element.dataset.tvRow = "";
+		if (tucked) element.dataset.tvLastResort = "true";
+		document.body.appendChild(element);
+		return element;
+	}
+
+	it("does nothing on the last card of a row instead of jumping to the header", () => {
+		// Home, scrolled down: the tucked header sits above, off screen.
+		const menu = header({ tucked: true });
+		button("Series", rect(420, -60, 90, 40), menu);
+		button("Profile", rect(880, -60, 40, 40), menu);
+		const row = document.createElement("div");
+		row.dataset.tvRow = "";
+		document.body.appendChild(row);
+		const cards = [0, 1, 2].map((i) => button(`card ${i}`, rect(40 + i * 140, 200, 120, 180), row));
+		const more = document.createElement("a");
+		more.href = "/library/movies";
+		more.className = "shelf-more-card";
+		place(more, rect(460, 200, 120, 180));
+		row.appendChild(more);
+		// The next row: lower, and further to the right.
+		button("next row", rect(600, 420, 120, 180));
+		more.focus();
+
+		const right = press("ArrowRight");
+		expect(right.defaultPrevented).toBe(false);
+		expect(document.activeElement).toBe(more);
+
+		cards[0].focus();
+		expect(press("ArrowLeft").defaultPrevented).toBe(false);
+		expect(document.activeElement).toBe(cards[0]);
+	});
+
+	it("doesn't jump from the right-most toolbar button up to the header", () => {
+		// /iptv at the top of the page: the header isn't tucked.
+		const menu = header({ tucked: false });
+		button("My List", rect(560, 20, 80, 36), menu);
+		button("Profile", rect(880, 20, 40, 40), menu);
+		const search = document.createElement("input");
+		place(search, rect(40, 180, 300, 40));
+		document.body.appendChild(search);
+		const favourites = button("My List filter", rect(700, 180, 120, 40));
+		favourites.className = "filter-toggle";
+		button("channel", rect(40, 260, 200, 120));
+		favourites.focus();
+
+		expect(press("ArrowRight").defaultPrevented).toBe(false);
+		expect(document.activeElement).toBe(favourites);
+		press("ArrowLeft");
+		expect(document.activeElement).toBe(search);
+	});
+
+	it("still moves along the header itself", () => {
+		const menu = header({ tucked: false });
+		const home = button("Home", rect(200, 20, 80, 36), menu);
+		const movies = button("Movies", rect(300, 20, 80, 36), menu);
+		home.focus();
+
+		press("ArrowRight");
+		expect(document.activeElement).toBe(movies);
+	});
 });
 
 describe("moveTvFocus", () => {
