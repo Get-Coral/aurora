@@ -52,6 +52,8 @@ export interface CatalogSeries extends CatalogEntryBase {
 	year?: number;
 	cast?: string;
 	director?: string;
+	/** The series' TMDB id, which intro databases are keyed by. */
+	tmdbId?: number;
 }
 
 export type CatalogEntry = CatalogChannel | CatalogMovie | CatalogSeries;

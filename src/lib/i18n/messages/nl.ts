@@ -150,6 +150,7 @@ export const nlMessages: MessageDictionary = {
 	"player.skipForward": "+30s",
 	"player.autoplayCountdown": (params) => `Volgende afspelen over ${params?.count}s`,
 	"player.autoplayCancel": "Annuleren",
+	"player.skipIntro": "Intro overslaan",
 	"library.backHome": "Terug naar home",
 	"library.myListSummary":
 		"Alles wat je als favoriet markeerde in Jellyfin, verzameld in één streamingstijl-lijst.",

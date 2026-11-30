@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
 	Airplay,
 	Captions,
@@ -24,7 +24,7 @@ import {
 	VolumeX,
 	X,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AURORA_BACK_EVENT } from "../lib/back-navigation";
 import { formatClock } from "../lib/clock";
 import { useI18n } from "../lib/i18n";
@@ -34,7 +34,7 @@ import {
 	setTranscodeQuality,
 	withStreamToken,
 } from "../lib/jellyfin-stream-proxy";
-import type { MediaItem } from "../lib/media";
+import { episodeNumbering, type MediaItem } from "../lib/media";
 import {
 	isTheaterAvailable,
 	onTheaterClosed,
@@ -42,7 +42,12 @@ import {
 	type TheaterResult,
 	toTheaterUrl,
 } from "../lib/native/theater";
-import { isTvPlayerAvailable, playInTvPlayer, shouldUseTvPlayer } from "../lib/native/tv-player";
+import {
+	isTvPlayerAvailable,
+	playInTvPlayer,
+	shouldUseTvPlayer,
+	type TvPlayerOnlineSubtitle,
+} from "../lib/native/tv-player";
 import { getClientPlaybackContext } from "../lib/platform";
 import {
 	type AttachedStream,
@@ -57,6 +62,20 @@ import {
 	withStartOffset,
 	withStreamParams,
 } from "../lib/player/attach-stream";
+import {
+	fetchIntroSegment,
+	INTRO_CORRECTION_SECONDS,
+	type IntroSegment,
+	introFingerprintFor,
+	introSkipKey,
+	introSkipPlan,
+	introSkipTarget,
+	learnIntroFingerprint,
+	learnIntroSkip,
+	rememberIntroSkip,
+	showsIntroSkip,
+	wantsIntroFingerprint,
+} from "../lib/player/intro-skip";
 import {
 	clampProgress,
 	isTimeBuffered,
@@ -438,6 +457,12 @@ export function MediaPlayerDialog({
 	const [loadingOnlineSubtitle, setLoadingOnlineSubtitle] = useState(false);
 	const [onlineSubtitleError, setOnlineSubtitleError] = useState(false);
 	const [autoplayCountdown, setAutoplayCountdown] = useState<number | null>(null);
+	// Skip intro (IPTV episodes): hidden once used, and seeks soon after it
+	// teach the series' intro length (src/lib/player/intro-skip.ts).
+	const [introSkipped, setIntroSkipped] = useState(false);
+	/** The episode's intro from TheIntroDB, when it has one. */
+	const [introSegment, setIntroSegment] = useState<IntroSegment | null>(null);
+	const introSkipRef = useRef<{ key: string; start: number; at: number } | null>(null);
 	const countdownTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 	const subtitleDivRef = useRef<HTMLDivElement>(null);
 	const subtitleListRef = useRef<HTMLDivElement>(null);
@@ -452,17 +477,22 @@ export function MediaPlayerDialog({
 		staleTime: 5 * 60_000,
 	});
 
-	const { data: onlineSubtitles = [], isFetching: searchingSubtitles } = useQuery({
-		queryKey: ["online-subtitles", item?.id],
+	const queryClient = useQueryClient();
+	const onlineSubtitleQuery = (target: MediaItem) => ({
+		queryKey: ["online-subtitles", target.id],
 		queryFn: () =>
 			searchOnlineSubtitlesRuntime({
 				data: {
-					title: item!.type === "episode" ? (item!.seriesTitle ?? item!.title) : item!.title,
-					year: item!.year,
-					season: item!.seasonNumber,
-					episode: item!.episodeNumber,
+					title: target.type === "episode" ? (target.seriesTitle ?? target.title) : target.title,
+					year: target.year,
+					season: target.seasonNumber,
+					episode: target.episodeNumber,
 				},
 			}),
+	});
+	const { data: onlineSubtitles = [], isFetching: searchingSubtitles } = useQuery({
+		queryKey: ["online-subtitles", item?.id],
+		queryFn: () => onlineSubtitleQuery(item!).queryFn(),
 		enabled: Boolean(open && item && osApiKey),
 		staleTime: 0,
 	});
@@ -534,6 +564,28 @@ export function MediaPlayerDialog({
 	const currentIndex = item && queue?.length ? queue.findIndex((q) => q.id === item.id) : -1;
 	const nextItem = currentIndex >= 0 ? (queue?.[currentIndex + 1] ?? null) : null;
 	const showNextButton = item?.type === "episode" && nextItem !== null;
+	// Read once per episode: what this episode teaches applies to the next.
+	const introPlan = useMemo(
+		() => (item ? introSkipPlan(item, introSegment) : null),
+		[item?.id, introSegment],
+	);
+	const iptvDuration = iptvSession?.durationSeconds;
+	// The web player's exact intro (the native one looks it up itself).
+	useEffect(() => {
+		if (!open || !item || !introSkipKey(item)) return;
+		let cancelled = false;
+		void fetchIntroSegment(item, iptvDuration).then((segment) => {
+			if (!cancelled) setIntroSegment(segment);
+		});
+		return () => {
+			cancelled = true;
+		};
+	}, [open, item?.id, iptvDuration]);
+	const showIntroSkip =
+		!introSkipped &&
+		!isLive &&
+		autoplayCountdown === null &&
+		showsIntroSkip(introPlan, currentTime);
 	// Zapping: live channels step through the list they were started from. A
 	// channel started on its own (from its details or a search) steps through
 	// its category instead, as a TV remote would.
@@ -634,6 +686,10 @@ export function MediaPlayerDialog({
 
 	const onCloseRef = useRef(onClose);
 	onCloseRef.current = onClose;
+	const onSelectQueueItemRef = useRef(onSelectQueueItem);
+	onSelectQueueItemRef.current = onSelectQueueItem;
+	const nextItemRef = useRef(nextItem);
+	nextItemRef.current = nextItem;
 	const itemRef = useRef(item);
 	itemRef.current = item;
 
@@ -647,8 +703,39 @@ export function MediaPlayerDialog({
 			audioTrack: t("player.audioTrack"),
 			subtitles: t("player.subtitles"),
 			subtitlesOff: t("player.subtitlesOff"),
+			subtitlesOnline: t("player.subtitlesOnline"),
+			subtitlesError: t("player.subtitlesError"),
 			trackNumber: t("player.trackNumber", { number: "{number}" }),
+			nextEpisode: t("player.nextEpisode"),
+			upNext: t("player.upNext"),
+			autoplayCountdown: t("player.autoplayCountdown", { count: "{count}" }),
+			autoplayCancel: t("player.autoplayCancel"),
+			skipIntro: t("player.skipIntro"),
 		};
+	}
+
+	/**
+	 * The subtitles found online for the native player, which can't search
+	 * itself. Waits a little for the search the web player started; without
+	 * OpenSubtitles set up there are none.
+	 */
+	async function onlineSubtitlesForTvPlayer(target: MediaItem): Promise<TvPlayerOnlineSubtitle[]> {
+		const search = (async () => {
+			const available = await queryClient.fetchQuery({
+				queryKey: ["opensubtitles-available"],
+				queryFn: () => fetchOpenSubtitlesAvailableRuntime(),
+				staleTime: 5 * 60_000,
+			});
+			if (!available) return [];
+			return queryClient.fetchQuery({ ...onlineSubtitleQuery(target), staleTime: 60_000 });
+		})().catch(() => []);
+		const timeout = new Promise<[]>((resolve) => setTimeout(() => resolve([]), 4_000));
+		const found = await Promise.race([search, timeout]);
+		return found.map((subtitle) => ({
+			id: String(subtitle.fileId),
+			label: subtitle.label,
+			language: subtitle.language,
+		}));
 	}
 
 	/**
@@ -661,6 +748,14 @@ export function MediaPlayerDialog({
 		session: IptvPlayback,
 		resumeSeconds: number,
 	): Promise<boolean> {
+		const next = nextItemRef.current;
+		const intro = introSkipPlan(target);
+		const [onlineSubtitles, introFound] = await Promise.all([
+			onlineSubtitlesForTvPlayer(target),
+			fetchIntroSegment(target, session.durationSeconds),
+		]);
+		const introListen = introFingerprintFor(target);
+		if (activeItemIdRef.current !== target.id) return true;
 		let result: Awaited<ReturnType<typeof playInTvPlayer>>;
 		try {
 			result = await playInTvPlayer({
@@ -678,9 +773,46 @@ export function MediaPlayerDialog({
 				format: session.format,
 				fallbackUrl: session.fallbackUrl,
 				artworkUrl: target.backdropUrl ?? target.posterUrl,
+				next:
+					next && target.type === "episode"
+						? {
+								title: next.title,
+								subtitle: [next.seriesTitle, episodeNumbering(next)].filter(Boolean).join(" · "),
+							}
+						: undefined,
+				introSkip: intro
+					? { lengthSeconds: intro.length, fromSeconds: intro.from, untilSeconds: intro.until }
+					: undefined,
+				introSegment: introFound
+					? { startSeconds: introFound.start, endSeconds: introFound.end }
+					: undefined,
+				introListen: introListen
+					? { head: introListen.head, lengthSeconds: introListen.length }
+					: undefined,
+				introCollect: wantsIntroFingerprint(target),
+				onlineSubtitles,
+				loadOnlineSubtitle: async (id) =>
+					(await fetchOnlineSubtitleRuntime({ data: { fileId: Number(id) } })).content,
 			});
 		} catch {
 			return false;
+		}
+		const used = result.introSegment
+			? {
+					start: result.introSegment.startSeconds,
+					end: result.introSegment.endSeconds,
+					source: result.introSegment.source,
+				}
+			: introFound;
+		// The opening's sound: the season's intro, or what to compare the next episode with.
+		if (result.fingerprint) learnIntroFingerprint(target, result.fingerprint, used);
+		// A guessed skip the viewer corrected (an exact intro needs no lesson).
+		if (intro && result.introSkip && !used) {
+			const { startSeconds, endSeconds } = result.introSkip;
+			rememberIntroSkip(
+				intro.key,
+				learnIntroSkip(startSeconds, endSeconds) ?? { length: intro.length, start: startSeconds },
+			);
 		}
 		// Failed before it got anywhere: let the WebView player have a go.
 		if (result.error && (result.positionSeconds ?? 0) <= resumeSeconds + 1) return false;
@@ -700,7 +832,11 @@ export function MediaPlayerDialog({
 		} catch {
 			// Progress is best effort.
 		}
-		if (activeItemIdRef.current === target.id) onCloseRef.current();
+		if (activeItemIdRef.current !== target.id) return true;
+		// The next episode plays in the native player again, once this one's
+		// progress is saved.
+		if (result.next && next && onSelectQueueItemRef.current) onSelectQueueItemRef.current(next);
+		else onCloseRef.current();
 		return true;
 	}
 
@@ -725,7 +861,13 @@ export function MediaPlayerDialog({
 				live: true,
 			});
 		} catch {
-			result = { positionSeconds: null, durationSeconds: null, ended: false, error: "unavailable" };
+			result = {
+				positionSeconds: null,
+				durationSeconds: null,
+				ended: false,
+				next: false,
+				error: "unavailable",
+			};
 		}
 		if (activeItemIdRef.current !== target.id) return;
 		if (result.error && !(result.positionSeconds && result.positionSeconds > 0)) {
@@ -764,6 +906,9 @@ export function MediaPlayerDialog({
 		setAutoplayMuted(false);
 		setOnlineCues([]);
 		setAutoplayCountdown(null);
+		setIntroSkipped(false);
+		setIntroSegment(null);
+		introSkipRef.current = null;
 		pendingUserSeekRef.current = null;
 		qualityIndexRef.current = null;
 		qualitySwitchInFlightRef.current = false;
@@ -2404,6 +2549,11 @@ export function MediaPlayerDialog({
 			videoState: snapshotMediaState(video),
 		});
 		if (isLive) return;
+		const skip = introSkipRef.current;
+		if (skip && performance.now() - skip.at < INTRO_CORRECTION_SECONDS * 1000) {
+			const learned = learnIntroSkip(skip.start, targetMovieTime);
+			if (learned) rememberIntroSkip(skip.key, learned);
+		}
 		const d = getBestDuration();
 		const clamped =
 			d != null ? Math.max(0, Math.min(d, targetMovieTime)) : Math.max(0, targetMovieTime);
@@ -2576,6 +2726,20 @@ export function MediaPlayerDialog({
 		seekToMovieTime(currentTime + 30, { resumeIfPlaying: !videoRef.current?.paused });
 	}
 
+	function skipIntro() {
+		if (!introPlan) return;
+		const start = currentTime;
+		setIntroSkipped(true);
+		seekToMovieTime(introSkipTarget(introPlan, start), {
+			resumeIfPlaying: !videoRef.current?.paused,
+		});
+		// A guess learns from the viewer's corrections; an exact intro needs no lesson.
+		if (introPlan.segment) return;
+		rememberIntroSkip(introPlan.key, { length: introPlan.length, start });
+		// Set after the skip's own seek, so only the viewer's corrections count.
+		introSkipRef.current = { key: introPlan.key, start, at: performance.now() };
+	}
+
 	mediaControlsRef.current = {
 		seekBy: (delta) =>
 			seekToMovieTime(currentTime + delta, { resumeIfPlaying: !videoRef.current?.paused }),
@@ -2686,6 +2850,13 @@ export function MediaPlayerDialog({
 						>
 							<VolumeX size={20} />
 							<span>{t("player.tapToUnmute")}</span>
+						</button>
+					) : null}
+
+					{showIntroSkip ? (
+						<button type="button" className="player-intro-skip" onClick={skipIntro}>
+							<SkipForward size={16} fill="currentColor" strokeWidth={0} />
+							<span>{t("player.skipIntro")}</span>
 						</button>
 					) : null}
 

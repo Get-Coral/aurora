@@ -158,6 +158,7 @@ const xtreamResponses = {
 			plot: "A show",
 			last_modified: "1700000200",
 			cover: "https://image.tmdb.org/t/p/original/s.jpg",
+			tmdb: "0",
 		},
 	],
 	get_series_categories: [],
@@ -174,7 +175,7 @@ const xtreamResponses = {
 		},
 	},
 	get_series_info: {
-		info: { plot: "Longer plot" },
+		info: { plot: "Longer plot", tmdb: "1396" },
 		episodes: {
 			"1": [
 				{
@@ -236,7 +237,9 @@ describe("Xtream API", () => {
 			durationSeconds: 5340,
 		});
 		const series = await getSeriesInfo(config, api(xtreamResponses), catalog.series[0]!);
+		expect(catalog.series[0]?.tmdbId).toBeUndefined();
 		expect(series.series.plot).toBe("Longer plot");
+		expect(series.series.tmdbId).toBe(1396);
 		expect(series.episodes.map((episode) => [episode.episode, episode.title, episode.ext])).toEqual(
 			[
 				[1, "First", "mkv"],
