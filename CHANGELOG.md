@@ -25,6 +25,62 @@
 
 * document Android back handling, Java 21 requirements, and native Android debug assembly
 
+## [1.18.0](https://github.com/Get-Coral/aurora/compare/v1.17.0...v1.18.0) (2026-11-30)
+
+
+### Features
+
+* **iptv:** a TV guide that reads and moves well with a remote ([a36bbda](https://github.com/Get-Coral/aurora/commit/a36bbdad6c5ee99e7ad93888405be0a65c7931e2))
+* **iptv:** a TV guide that reads and moves well with a remote ([ba8041f](https://github.com/Get-Coral/aurora/commit/ba8041fc7a3b94b6beefeb5feebb6ee3c63392c7))
+* **iptv:** favourite channels first in Live TV and the guide ([f363c72](https://github.com/Get-Coral/aurora/commit/f363c72ec4b58f696a6b40760e5aa74eb16bfe44))
+* **iptv:** favourite channels first in Live TV and the guide ([9bde319](https://github.com/Get-Coral/aurora/commit/9bde3199b5adac58e7e0637d28d9057ea8e35c7f))
+* **iptv:** next episode, online subtitles and skip intro for series ([19ddc77](https://github.com/Get-Coral/aurora/commit/19ddc771d99acb01e9f70fbcdc03ac8a0b65c0d9))
+* **iptv:** next episode, online subtitles and skip intro for series ([d8ba4d5](https://github.com/Get-Coral/aurora/commit/d8ba4d5f02bf4d5167d20ae5bd279f2349ec1af6))
+* **iptv:** one card per channel, your categories first, your channels on Home ([4f9a733](https://github.com/Get-Coral/aurora/commit/4f9a733d43cdb1698c6b65d6e85e299156c9066c))
+* **iptv:** one card per channel, your categories first, your channels on Home ([a2cb7c9](https://github.com/Get-Coral/aurora/commit/a2cb7c997f268cccf6cadc5b2d78f52bae5b01cc))
+* **iptv:** recognise versions of the same channel ([d0ddb7a](https://github.com/Get-Coral/aurora/commit/d0ddb7ae16f808fb912cbc417e29ca7fe69346cc))
+* **ui:** show an episode's series and next episode in its TV details ([e7ae754](https://github.com/Get-Coral/aurora/commit/e7ae754c4114ccc8150fc2b68461a65d7a22bf6d))
+
+
+### Bug Fixes
+
+* **home:** keep the hero's place and its title while Home's lists reload ([fad35d5](https://github.com/Get-Coral/aurora/commit/fad35d5a89dac0c01bfa80a71d2abc6914fc5a3d))
+* **iptv:** play Dolby-only live channels in the native Android player ([e1b1913](https://github.com/Get-Coral/aurora/commit/e1b1913d84aa1071e6179ab5e7423a758b76c4b6))
+* **iptv:** play Dolby-only live channels in the native Android player ([3e2be1e](https://github.com/Get-Coral/aurora/commit/3e2be1e4d689f9fcccb85146a22b288b1d47d0d9))
+* **settings:** fold away what isn't set up and put the TV's settings first ([3eccf58](https://github.com/Get-Coral/aurora/commit/3eccf58de635130d3e8043099416ec2874710b30))
+* **settings:** mask the IPTV account name in the source summary ([635c79a](https://github.com/Get-Coral/aurora/commit/635c79a39d2acd18c14c9c93c37500c369ccd07e))
+* **setup:** let users choose Jellyfin, IPTV, or both ([#150](https://github.com/Get-Coral/aurora/issues/150)) ([1603dc6](https://github.com/Get-Coral/aurora/commit/1603dc63f6f8642005b16938aa2dad845463c04d))
+* **tv:** a quieter player and settings for the TV ([f3ffeb6](https://github.com/Get-Coral/aurora/commit/f3ffeb63fcae48850a52bf40865a963a50dc7f3b))
+* **tv:** Back from the details returns to the card they were opened from ([5ebe2e1](https://github.com/Get-Coral/aurora/commit/5ebe2e15bfcb165cfb6cef685107802f1de1f189))
+* **tv:** details view on screen, episodes with their series ([a7edc84](https://github.com/Get-Coral/aurora/commit/a7edc84b4254942fa33efe8c9aaca62e162da7eb))
+* **tv:** focus the page's main control after a cold start or a navigation ([acc9296](https://github.com/Get-Coral/aurora/commit/acc929640745da22655d6b70790f2c064eed327a))
+* **tv:** give the details a background of their own ([db24568](https://github.com/Get-Coral/aurora/commit/db24568be19ede4c671f456cccebd4aa77983e5d))
+* **tv:** keep focused cards and episodes in the detail view on screen ([e26cb71](https://github.com/Get-Coral/aurora/commit/e26cb7174e9ec6a5c4a5f7e297c60f12129b7bfb))
+* **tv:** keep focused controls clear of the screen's bottom edge ([9ae5166](https://github.com/Get-Coral/aurora/commit/9ae516611c3b8b5288fedee784994edc3fed9035))
+* **tv:** keep the arrow keys from Android's own focus moves ([03d332a](https://github.com/Get-Coral/aurora/commit/03d332a755560ea7507d8e92e149c552b760a3fc))
+* **tv:** keep the focus ring inside rows that scroll ([4d51251](https://github.com/Get-Coral/aurora/commit/4d51251a623a10f43813eb5ab2d5977c1a8e740d))
+* **tv:** keep the focus ring inside rows that scroll ([f711a18](https://github.com/Get-Coral/aurora/commit/f711a18263be591f7c242ce3dc069d39e4827e94))
+* **tv:** keep the guide's focused row clear of the bottom edge ([97c1b41](https://github.com/Get-Coral/aurora/commit/97c1b412ed2d35b609f6e15ec2528dbad09f9e6d))
+* **tv:** keep the Movies and Series hero still while its buttons have focus ([ff4dfcd](https://github.com/Get-Coral/aurora/commit/ff4dfcd80fbed6c9557019b78dab56ac0e38c121))
+* **tv:** keep the stand-in when a page is announced twice ([81737ef](https://github.com/Get-Coral/aurora/commit/81737ef0ce1bf531d2afad40932dfa04c6649d74))
+* **tv:** land on the results after submitting a search ([7982e2a](https://github.com/Get-Coral/aurora/commit/7982e2a63ad43409aa6f609edb84d8c7200ec092))
+* **tv:** leave Aurora with Back from Home, or Exit in the profile menu ([1e84d06](https://github.com/Get-Coral/aurora/commit/1e84d0659d602615a1835a4a95bbadf3f4ed5b0f))
+* **tv:** leave Aurora with Back from Home, or Exit in the profile menu ([d3c8011](https://github.com/Get-Coral/aurora/commit/d3c8011c8092225ce0fc7f92400f518bd0082351))
+* **tv:** leave Mute and Fullscreen out of the player in TV mode ([3c3952b](https://github.com/Get-Coral/aurora/commit/3c3952b0cec5a9a47d700363a87213c9cb55c4e0))
+* **tv:** Left/Right at the end of a row stay put instead of jumping to the header ([92be462](https://github.com/Get-Coral/aurora/commit/92be462215eb758859c6a64bfa218024fb9cd9e9))
+* **tv:** remote navigation that stays where you expect ([710ac56](https://github.com/Get-Coral/aurora/commit/710ac5689506b2485fa6b7cee2e0809d90703383))
+* **tv:** room for the focus ring in a channel's programme list ([73c2ab9](https://github.com/Get-Coral/aurora/commit/73c2ab9cc64f150f549f1eedf5e4cb0a6aea7310))
+* **tv:** start on the menu's current page, and wait for a slow hero ([b740b52](https://github.com/Get-Coral/aurora/commit/b740b5297eebafb0e2257604a07c60a34a4b573e))
+* **tv:** Up/Down go to the next row, and Down from the menu to the page ([de91650](https://github.com/Get-Coral/aurora/commit/de916505168766b4fd9dbbae0238e853da2eca4c))
+* **ui:** channel initials in the logo's place, a title poster for films without artwork ([bdfa6d6](https://github.com/Get-Coral/aurora/commit/bdfa6d6d58c4693b9b94cd25ba662b42d7adf7dc))
+* **ui:** My List in sections per kind, channel names clear of the Live badge ([f436ccd](https://github.com/Get-Coral/aurora/commit/f436ccd132175a8eddf543a42b4a06267e243aa1))
+
+
+### Performance Improvements
+
+* **tv:** lighter Movies and Series pages, steadier Home, card fallbacks ([85ad25d](https://github.com/Get-Coral/aurora/commit/85ad25d8315d6d4842368b6ebd3b433b27b82517))
+* **tv:** render only the rows near the screen, without the actions TV mode hides ([21945f3](https://github.com/Get-Coral/aurora/commit/21945f3eddd43253f96bde41b2497dedbbacc367))
+
 ## [1.17.0](https://github.com/Get-Coral/aurora/compare/v1.16.0...v1.17.0) (2026-11-26)
 
 
