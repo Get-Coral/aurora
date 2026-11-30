@@ -37,6 +37,8 @@ export interface MediaItem {
 	seriesTitle?: string;
 	/** The series an episode belongs to. */
 	seriesId?: string;
+	/** That series' TMDB id (IPTV), for intro timestamps. */
+	seriesTmdbId?: number;
 	seasonNumber?: number;
 	episodeNumber?: number;
 	streamUrl?: string;

@@ -1994,6 +1994,34 @@ html.tv-mode .hero-copy-in {
 
 /* ── Auto-play next episode banner ───────────────────────────────────────── */
 
+/* Skip intro: a pill over the picture's bottom right, above the controls. */
+.player-intro-skip {
+  position: absolute;
+  bottom: 7rem;
+  right: 2rem;
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.7rem 1.2rem;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 999px;
+  background: rgba(11, 16, 32, 0.78);
+  backdrop-filter: blur(16px);
+  color: #fff;
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+  animation: slide-in-right 300ms ease forwards;
+  transition: background 150ms ease;
+}
+
+.player-intro-skip:hover,
+.player-intro-skip:focus-visible {
+  background: rgba(255, 255, 255, 0.92);
+  color: #0b1020;
+}
+
 .player-autoplay-banner {
   position: absolute;
   bottom: 7rem;
@@ -4696,6 +4724,13 @@ html.tv-mode .player-skip-label {
 }
 
 /* Autoplay banner — bigger for TV */
+html.tv-mode .player-intro-skip {
+  bottom: 9rem;
+  right: 3rem;
+  padding: 0.9rem 1.6rem;
+  font-size: 1.1rem;
+}
+
 html.tv-mode .player-autoplay-banner {
   bottom: 9rem;
   right: 3rem;

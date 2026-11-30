@@ -220,6 +220,13 @@ Administrators can choose per source which categories appear (**Categories** nex
 
 **Live TV** lists every channel with what's on now, a **TV guide** timeline, and the films and series of your sources. While watching a channel, step to the previous or next one with the arrow keys, page up/down, a remote's channel keys or the on-screen buttons. A channel's details show the day's guide; on Xtream channels with an archive, earlier programmes have **Watch back** and play from the provider's catch-up (timeshift), seekable.
 
+Series episodes play one after another: **Next episode** in the player, and an up next countdown when an episode ends. **Skip intro** finds the intro without asking the provider for anything extra (most accounts allow one connection):
+
+- From [TheIntroDB](https://theintrodb.org), a free community database, looked up by the series' TMDB id (which Xtream panels send), season, episode and the file's length. Only those go to TheIntroDB.
+- In the Android app, from the file's own chapters ("Intro", "Opening"), read from the bytes the player downloads anyway.
+- In the Android app, from the sound: the player fingerprints the opening minutes it plays. Once two episodes of a season have played through their intro, Aurora knows the intro's sound and recognises it in the other episodes, wherever the cold open ends. Not with Dolby passed through to a receiver, as the app then never hears the sound itself.
+- Otherwise it shows in the first minutes and jumps a typical intro length, and Aurora remembers per series where you settle when you nudge it with the skip buttons or the time bar. With OpenSubtitles set up, online subtitles are offered for IPTV titles too, including in the Android app's native player.
+
 Search covers Jellyfin and IPTV together: films, series, episodes, collections and people from Jellyfin, and channels, titles, series cast and the TV guide from IPTV, ranked as one result and grouped by kind. Matching ignores accents and word order and tolerates small typos. Press Enter in the header search for the full results page.
 
 In the Android and iOS apps, sources are kept on the device and the app talks to the provider directly. Live channels use the provider's HLS. Raw MPEG-TS playlists and MKV files can't play there.

@@ -35,6 +35,12 @@ function pidOf(value: unknown) {
 	return /^\d+$/.test(id) ? id : null;
 }
 
+/** Panels send TMDB ids as numbers or strings, and "0" or "" for none. */
+function tmdbIdOf(value: unknown) {
+	const id = Number(String(value ?? "").trim());
+	return Number.isSafeInteger(id) && id > 0 ? id : undefined;
+}
+
 export function xtreamApi(config: XtreamConfig, action?: string, params?: Record<string, string>) {
 	const url = new URL("player_api.php", config.server);
 	url.search = new URLSearchParams({
@@ -214,6 +220,7 @@ export async function loadXtreamCatalog(config: XtreamConfig, fetchJson: JsonFet
 				rating: rating ? rating : undefined,
 				cast: text(row.cast) || undefined,
 				director: text(row.director) || undefined,
+				tmdbId: tmdbIdOf(row.tmdb ?? row.tmdb_id),
 				added: parseEpoch(row.last_modified),
 				adult: isAdult(row, seriesNames),
 			},
@@ -312,6 +319,7 @@ export async function getSeriesInfo(
 			cast: text(info.cast) || series.cast,
 			director: text(info.director) || series.director,
 			rating: rating ? rating : series.rating,
+			tmdbId: tmdbIdOf(info.tmdb ?? info.tmdb_id) ?? series.tmdbId,
 		},
 		episodes,
 	};

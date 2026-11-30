@@ -62,6 +62,32 @@
         <item name="android:textSize">15sp</item>
     </style>
 
+    <!-- .player-intro-skip, and the buttons of the up next card. -->
+    <style name="AuroraPlayerPill">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">52dp</item>
+        <item name="android:background">@drawable/aurora_player_pill_bg</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:paddingStart">20dp</item>
+        <item name="android:paddingEnd">24dp</item>
+    </style>
+    <style name="AuroraPlayerPillIcon">
+        <item name="android:layout_width">18dp</item>
+        <item name="android:layout_height">18dp</item>
+        <item name="android:duplicateParentState">true</item>
+        <item name="android:tint">@color/aurora_player_pill_text</item>
+    </style>
+    <style name="AuroraPlayerPillLabel">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:duplicateParentState">true</item>
+        <item name="android:fontFamily">@font/aurora_manrope_bold</item>
+        <item name="android:textColor">@color/aurora_player_pill_text</item>
+        <item name="android:textSize">16sp</item>
+    </style>
     <style name="AuroraPlayerOption">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>

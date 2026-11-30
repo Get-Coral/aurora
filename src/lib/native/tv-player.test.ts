@@ -22,6 +22,7 @@ describe("toTvPlayerResult", () => {
 			positionSeconds: 90.5,
 			durationSeconds: 3600,
 			ended: false,
+			next: false,
 		});
 	});
 
@@ -30,13 +31,51 @@ describe("toTvPlayerResult", () => {
 			positionSeconds: null,
 			durationSeconds: null,
 			ended: false,
+			next: false,
 		});
 	});
 
 	it("keeps the end and an error", () => {
 		expect(
 			toTvPlayerResult({ positionMs: 0, durationMs: 0, ended: true, error: "ERROR_CODE_IO" }),
-		).toEqual({ positionSeconds: 0, durationSeconds: null, ended: true, error: "ERROR_CODE_IO" });
+		).toEqual({
+			positionSeconds: 0,
+			durationSeconds: null,
+			ended: true,
+			next: false,
+			error: "ERROR_CODE_IO",
+		});
+	});
+
+	it("says when the viewer went on to the next episode", () => {
+		expect(toTvPlayerResult({ positionMs: 0, ended: true, next: true }).next).toBe(true);
+	});
+
+	it("keeps the intro the player knew and the fingerprint it collected", () => {
+		const result = toTvPlayerResult({
+			positionMs: 0,
+			ended: false,
+			introSegmentStartMs: 62_000,
+			introSegmentEndMs: 118_000,
+			introSegmentSource: "chapters",
+			fingerprint: btoa(String.fromCharCode(1, 0, 0, 0, 2, 0, 0, 0)),
+		});
+		expect(result.introSegment).toEqual({ startSeconds: 62, endSeconds: 118, source: "chapters" });
+		expect(result.fingerprint).toEqual(Int32Array.from([1, 2]));
+		expect(
+			toTvPlayerResult({ positionMs: 0, ended: false, introSegmentSource: "elsewhere" })
+				.introSegment,
+		).toBeUndefined();
+	});
+
+	it("keeps where the viewer skipped the intro", () => {
+		expect(
+			toTvPlayerResult({ positionMs: 0, ended: false, introStartMs: 62_000, introEndMs: 118_500 })
+				.introSkip,
+		).toEqual({ startSeconds: 62, endSeconds: 118.5 });
+		expect(
+			toTvPlayerResult({ positionMs: 0, ended: false, introStartMs: -1, introEndMs: -1 }).introSkip,
+		).toBeUndefined();
 	});
 });
 

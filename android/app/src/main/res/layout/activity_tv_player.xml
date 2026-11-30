@@ -19,6 +19,113 @@
         app:show_previous_button="false"
         app:show_subtitle_button="false" />
 
+    <!-- Skip intro (.player-intro-skip): over the picture, with or without the controls. -->
+    <LinearLayout
+        android:id="@+id/aurora_intro_skip"
+        style="@style/AuroraPlayerPill"
+        android:layout_gravity="bottom|end"
+        android:layout_marginEnd="48dp"
+        android:layout_marginBottom="144dp"
+        android:visibility="gone">
+
+        <ImageView
+            style="@style/AuroraPlayerPillIcon"
+            android:src="@drawable/aurora_ic_skip_forward" />
+
+        <TextView
+            android:id="@+id/aurora_intro_skip_label"
+            style="@style/AuroraPlayerPillLabel"
+            android:layout_marginStart="10dp" />
+    </LinearLayout>
+
+    <!-- Up next (.player-autoplay-banner): when an episode ends and another follows. -->
+    <LinearLayout
+        android:id="@+id/aurora_up_next"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|end"
+        android:layout_marginEnd="48dp"
+        android:layout_marginBottom="64dp"
+        android:background="@drawable/aurora_player_picker_bg"
+        android:minWidth="360dp"
+        android:orientation="vertical"
+        android:padding="24dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/aurora_up_next_eyebrow"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="@font/aurora_manrope_bold"
+            android:letterSpacing="0.16"
+            android:textAllCaps="true"
+            android:textColor="@color/aurora_accent_strong"
+            android:textSize="11sp" />
+
+        <TextView
+            android:id="@+id/aurora_up_next_title"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:ellipsize="end"
+            android:fontFamily="@font/aurora_space_grotesk_bold"
+            android:maxLines="2"
+            android:maxWidth="512dp"
+            android:textColor="@color/aurora_ink"
+            android:textSize="22sp" />
+
+        <TextView
+            android:id="@+id/aurora_up_next_subtitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:fontFamily="@font/aurora_manrope_medium"
+            android:textColor="@color/aurora_ink_faint"
+            android:textSize="14sp"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/aurora_up_next_countdown"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:fontFamily="@font/aurora_manrope_medium"
+            android:fontFeatureSettings="tnum"
+            android:textColor="@color/aurora_ink_muted"
+            android:textSize="15sp" />
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:id="@+id/aurora_up_next_play"
+                style="@style/AuroraPlayerPill">
+
+                <ImageView
+                    style="@style/AuroraPlayerPillIcon"
+                    android:src="@drawable/aurora_ic_skip_forward" />
+
+                <TextView
+                    android:id="@+id/aurora_up_next_play_label"
+                    style="@style/AuroraPlayerPillLabel"
+                    android:layout_marginStart="10dp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/aurora_up_next_cancel"
+                style="@style/AuroraPlayerPill"
+                android:layout_marginStart="12dp">
+
+                <TextView
+                    android:id="@+id/aurora_up_next_cancel_label"
+                    style="@style/AuroraPlayerPillLabel" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+
     <!-- The audio and subtitle pickers: .player-subtitle-picker, above the buttons on the right. -->
     <LinearLayout
         android:id="@+id/aurora_picker"

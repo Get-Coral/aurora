@@ -150,6 +150,7 @@ export const enMessages: MessageDictionary = {
 	"player.skipForward": "+30s",
 	"player.autoplayCountdown": (params) => `Playing next in ${params?.count}s`,
 	"player.autoplayCancel": "Cancel autoplay",
+	"player.skipIntro": "Skip intro",
 	"library.backHome": "Back home",
 	"library.myListSummary":
 		"Everything you marked as a favorite in Jellyfin, collected into one streaming-style list.",
