@@ -327,6 +327,7 @@ export const enMessages: MessageDictionary = {
 	"header.dashboard": "Dashboard",
 	"header.logout": "Log out",
 	"header.loggingOut": "Logging out…",
+	"header.exit": "Exit Aurora",
 	"profile.back": "Back to Aurora",
 	"profile.eyebrow": "Profile",
 	"profile.title": "Your profile",

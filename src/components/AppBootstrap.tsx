@@ -1,6 +1,11 @@
 import { useRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
-import { dispatchAuroraBack, findTopOverlayClose, returnToTopOfHome } from "../lib/back-navigation";
+import {
+	backAction,
+	dispatchAuroraBack,
+	findTopOverlayClose,
+	returnToTopOfHome,
+} from "../lib/back-navigation";
 import { getClientPlaybackContext } from "../lib/platform";
 import { setNativeTvDetected } from "../lib/tv-mode";
 import { announceTvPage, installTvSpatialNavigation } from "../lib/tv-spatial-navigation";
@@ -78,17 +83,10 @@ export function AppBootstrap() {
 
 				if (returnToTopOfHome()) return;
 
-				if (canGoBack || window.history.length > 1) {
-					window.history.back();
-					return;
-				}
-
-				if (window.location.pathname !== "/" && window.location.pathname !== "/setup") {
-					await router.navigate({ to: "/" });
-					return;
-				}
-
-				await App.exitApp();
+				const action = backAction(window.location.pathname, canGoBack);
+				if (action === "back") window.history.back();
+				else if (action === "home") await router.navigate({ to: "/" });
+				else await App.exitApp();
 			});
 
 			removeListener = () => handle.remove();

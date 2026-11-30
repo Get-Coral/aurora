@@ -331,6 +331,7 @@ export const nlMessages: MessageDictionary = {
 	"header.dashboard": "Dashboard",
 	"header.logout": "Uitloggen",
 	"header.loggingOut": "Bezig met uitloggen…",
+	"header.exit": "Aurora afsluiten",
 	"profile.back": "Terug naar Aurora",
 	"profile.eyebrow": "Profiel",
 	"profile.title": "Jouw profiel",
