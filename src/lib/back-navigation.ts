@@ -46,3 +46,31 @@ export function returnToTopOfHome(): boolean {
 	target?.focus({ preventScroll: true });
 	return true;
 }
+
+/** Where the root screens are: Back from them leaves the app. */
+const ROOT_PATHS = new Set(["/", "/setup"]);
+
+/**
+ * What the Android back button does once nothing on the page took the press.
+ * On the home screen it leaves the app, whatever was opened before: going back
+ * through history there would only step through earlier pages (and
+ * `history.length` never shrinks, so it could never tell the first one).
+ * Elsewhere it goes back when the WebView can, else home.
+ */
+export function backAction(pathname: string, canGoBack: boolean): "exit" | "back" | "home" {
+	if (ROOT_PATHS.has(pathname)) return "exit";
+	return canGoBack ? "back" : "home";
+}
+
+/** Whether Aurora can close itself: the Android app (iOS apps must not quit). */
+export function canExitApp(platform: string, nativeShell: boolean) {
+	return (
+		nativeShell && (platform === "android" || platform === "android-tv" || platform === "quest")
+	);
+}
+
+/** Closes the Android app, as Back from the home screen does. */
+export async function exitApp() {
+	const { App } = await import("@capacitor/app");
+	await App.exitApp();
+}

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { findTopOverlayClose, returnToTopOfHome } from "./back-navigation";
+import { backAction, canExitApp, findTopOverlayClose, returnToTopOfHome } from "./back-navigation";
 
 function visible<T extends HTMLElement>(element: T): T {
 	element.getClientRects = () => [{}] as unknown as DOMRectList;
@@ -60,5 +60,28 @@ describe("returnToTopOfHome", () => {
 		document.documentElement.classList.add("tv-mode");
 		window.history.replaceState(null, "", "/settings");
 		expect(returnToTopOfHome()).toBe(false);
+	});
+});
+
+describe("backAction", () => {
+	it("leaves the app from the home screen, whatever was opened before", () => {
+		expect(backAction("/", true)).toBe("exit");
+		expect(backAction("/", false)).toBe("exit");
+		expect(backAction("/setup", false)).toBe("exit");
+	});
+
+	it("goes back elsewhere, or home when there's nothing to go back to", () => {
+		expect(backAction("/iptv", true)).toBe("back");
+		expect(backAction("/library/series", false)).toBe("home");
+	});
+});
+
+describe("canExitApp", () => {
+	it("is the Android app only", () => {
+		expect(canExitApp("android-tv", true)).toBe(true);
+		expect(canExitApp("android", true)).toBe(true);
+		expect(canExitApp("android-tv", false)).toBe(false);
+		expect(canExitApp("ios", true)).toBe(false);
+		expect(canExitApp("other", false)).toBe(false);
 	});
 });

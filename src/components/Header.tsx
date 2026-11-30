@@ -5,6 +5,7 @@ import {
 	LayoutDashboard,
 	LogOut,
 	Menu,
+	Power,
 	Search,
 	Settings,
 	User,
@@ -12,8 +13,10 @@ import {
 	X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { canExitApp, exitApp } from "../lib/back-navigation";
 import { useI18n } from "../lib/i18n";
 import { useMultiUserMode } from "../lib/multi-user-mode";
+import { getClientPlaybackContext } from "../lib/platform";
 import {
 	clearActiveUserRuntime,
 	fetchAuthStatusRuntime,
@@ -23,6 +26,7 @@ import {
 	fetchUsernameRuntime,
 	logoutRuntime,
 } from "../lib/runtime-functions";
+import { isNativeShell } from "../lib/runtime-mode";
 import { useTvMode } from "../lib/tv-mode";
 import { AuroraMark } from "./AuroraMark";
 import { SearchPanel } from "./SearchPanel";
@@ -72,6 +76,11 @@ export default function Header() {
 	const [profileOpen, setProfileOpen] = useState(false);
 	const [failedAvatar, setFailedAvatar] = useState<string | null>(null);
 	const [loggingOut, setLoggingOut] = useState(false);
+	// Only the Android app can close itself; on a TV it's the way out besides Back.
+	const [exitable, setExitable] = useState(false);
+	useEffect(() => {
+		setExitable(canExitApp(getClientPlaybackContext().platform, isNativeShell()));
+	}, []);
 	const headerRef = useRef<HTMLElement>(null);
 
 	// On a TV the header slides away once the page scrolls, so rows and the
@@ -301,6 +310,17 @@ export default function Header() {
 											>
 												<LogOut size={15} />
 												{loggingOut ? t("header.loggingOut") : t("header.logout")}
+											</button>
+										) : null}
+										{exitable ? (
+											<button
+												type="button"
+												className="header-profile-link"
+												onClick={() => void exitApp()}
+												data-tv-focusable="true"
+											>
+												<Power size={15} />
+												{t("header.exit")}
 											</button>
 										) : null}
 									</div>
